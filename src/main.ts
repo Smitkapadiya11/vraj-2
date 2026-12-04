@@ -21,6 +21,9 @@ import { sales } from './sales/store';
 import { initSales, cardSalesHtml, bindCardSales, unitExtra, floorExtra, waRef, trackOpen } from './sales/ui';
 
 // ------------------------------------------------------------------ setup
+// Where .glb models are stored as hosted blobs (e.g. a sandboxed demo host), index.html maps their paths to blob urls.
+const ASSET_MAP = (window as unknown as { __ASSET_MAP?: Record<string, string> }).__ASSET_MAP;
+if (ASSET_MAP) THREE.DefaultLoadingManager.setURLModifier((u) => { const k = Object.keys(ASSET_MAP).find((x) => u.includes(x)); return k ? ASSET_MAP[k] : u; });
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T;
 const canvas = $<HTMLCanvasElement>('#c');
 const world = new World(canvas);
