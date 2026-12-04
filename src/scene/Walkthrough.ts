@@ -138,13 +138,19 @@ export class Walkthrough {
       this.scene.add(gltf.scene);
       gltf.scene.updateMatrixWorld(true);
 
-      // photoreal: project the AI photographs back onto the flat (falls back to the lightmaps where no photo sees)
+      // photoreal: project photographs back onto the flat (falls back to the lightmaps where no photo sees).
+      // walk/hd = geometry-locked photos (blend everywhere); otherwise the loose AI photos (one, at its own spot).
       this.real = await realP;
-      if (this.real.length) {
+      const hd = await fetch(`${BASE}/hd/index.json${v}`).then((r) => (r.ok ? r.json() : null)).then((j) => (j?.spots ?? null) as RealSpot[] | null).catch(() => null);
+      const spots = hd?.length ? hd : this.real;
+      if (spots.length) {
         const pj = new PhotoProjector(this.world.renderer);
-        pj.setSpots(this.real);
-        await pj.loadImages(BASE, IS_MOBILE ? '_m' : '_p', v, tl, aniso);
+        pj.setSpots(spots, !!hd?.length);
         pj.bakeDepth(lmMeshes);
+        const d = this.data;
+        const start = new THREE.Vector3(d.spawn[0], EYE, -d.spawn[1]);
+        await pj.loadImages(hd?.length ? `${BASE}/hd` : `${BASE}/real`, hd?.length ? (IS_MOBILE ? '_m' : '') : (IS_MOBILE ? '_m' : '_p'), v, tl, aniso,
+          hd?.length ? pj.nearest(start, undefined, 6) : []);
         for (const m of lmMeshes) {
           const old = m.material as THREE.MeshBasicMaterial;
           m.material = pj.material(old.map!);
@@ -733,7 +739,7 @@ export class Walkthrough {
     if (show) this.ui!.classList.add('w-realmode');
     const src = `${BASE}/real/${s.key}${IS_MOBILE ? '_m' : ''}.webp?v=${__BUILD__}`;
     if (!img.src.endsWith(src)) { img.classList.remove('in'); img.src = src; }
-    (this.ui!.querySelector('.w-real-cap b') as HTMLElement).textContent = this.hooks!.label(s.label);
+    (this.ui!.querySelector('.w-real-cap b') as HTMLElement).textContent = this.hooks!.label(s.label ?? "");
     this.keys.clear(); this.joy.set(0, 0); this.vel.set(0, 0);
     const tgt = new THREE.Vector2(s.pos[0], -s.pos[1]);
     const near = tgt.distanceTo(new THREE.Vector2(this.pos.x, this.pos.z)) < 1.2 || s.room === this.room?.id;
