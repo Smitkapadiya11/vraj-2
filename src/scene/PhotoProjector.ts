@@ -25,7 +25,7 @@ export class PhotoProjector {
     pdep0: { value: null as THREE.Texture | null }, pdep1: { value: null as THREE.Texture | null }, pdep2: { value: null as THREE.Texture | null },
     pdep3: { value: null as THREE.Texture | null }, pdep4: { value: null as THREE.Texture | null }, pdep5: { value: null as THREE.Texture | null },
     eye: { value: new THREE.Vector3() },
-    real: { value: 1 },
+    real: { value: 0 },
   };
   private active: number[] = [];
 
@@ -84,21 +84,45 @@ export class PhotoProjector {
     }));
   }
 
-  /** pick the K photo spots nearest the viewer and push them to the shader */
-  update(eye: THREE.Vector3, room?: string) {
+  /**
+   * The photographs are AI-enhanced, so their furniture does not match the 3D model's shapes exactly: projected from
+   * anywhere but their own camera they smear across other surfaces. So only ONE photo is ever shown, and only when the
+   * viewer stands near that photo's camera and looks the same way; it fades out as you step or turn away, and the
+   * clean baked 3D render takes over. Standing at a spot looks exactly like the photo; walking never tears.
+   */
+  update(eye: THREE.Vector3, _room?: string, dir?: THREE.Vector3) {
     this.uniforms.eye.value.copy(eye);
-    const rank = this.cams.map((c, i) => ({ i, d: c.cam.position.distanceTo(eye) + (c.s.room === room ? 0 : 3) })).filter((r) => this.cams[r.i].img).sort((a, b) => a.d - b.d).slice(0, K).map((r) => r.i);
-    if (rank.join() === this.active.join()) return;
-    this.active = rank;
-    const u = this.uniforms as unknown as Record<string, { value: unknown }>;
-    for (let k = 0; k < K; k++) {
-      const c = this.cams[rank[k]];
-      this.uniforms.pon.value[k] = c ? 1 : 0;
-      if (c) { this.uniforms.pvp.value[k].copy(c.vp); this.uniforms.pcam.value[k].copy(c.cam.position); }
-      u[`pimg${k}`].value = c?.img ?? null;
-      u[`pdep${k}`].value = c?.dep.texture ?? null;
+    const f = dir ?? this._dir.set(0, 0, -1);
+    let best = -1, bw = 0;
+    this.cams.forEach((c, i) => {
+      if (!c.img) return;
+      const d = c.cam.position.distanceTo(eye);
+      if (d > 0.9) return;
+      c.cam.getWorldDirection(this._cd);
+      const near = 1 - THREE.MathUtils.smoothstep(d, 0.12, 0.85);
+      const facing = THREE.MathUtils.smoothstep(f.dot(this._cd), Math.cos(THREE.MathUtils.degToRad(42)), Math.cos(THREE.MathUtils.degToRad(12)));
+      const w = near * facing;
+      if (w > bw) { bw = w; best = i; }
+    });
+    // ease the weight so the hand-over is a soft cross-fade, never a pop
+    this.weight += ((best >= 0 ? bw : 0) - this.weight) * 0.18;
+    if (best >= 0 && best !== this.active[0]) {
+      if (this.weight > 0.04) this.weight = 0;   // switching photos: restart the fade from the clean 3D view
+      this.active = [best];
+      const u = this.uniforms as unknown as Record<string, { value: unknown }>;
+      for (let k = 0; k < K; k++) {
+        const c = k === 0 ? this.cams[best] : undefined;
+        this.uniforms.pon.value[k] = c ? 1 : 0;
+        if (c) { this.uniforms.pvp.value[k].copy(c.vp); this.uniforms.pcam.value[k].copy(c.cam.position); }
+        u[`pimg${k}`].value = c?.img ?? null;
+        u[`pdep${k}`].value = c?.dep.texture ?? null;
+      }
     }
+    this.uniforms.real.value = this.weight < 0.01 ? 0 : this.weight;
   }
+  private weight = 0;
+  private _dir = new THREE.Vector3();
+  private _cd = new THREE.Vector3();
 
   material(lightmap: THREE.Texture) {
     const samp = (k: number) => `
@@ -110,10 +134,12 @@ export class PhotoProjector {
             vec3 toC = pcam[${k}] - vW; float d = length(toC); toC /= d;
             float dd = texture2D(pdep${k}, uv).r;
             float facing = dot(N, toC);
-            if (d < dd + 0.04 + 0.012 * d && facing > 0.04) {
+            // standing at the photo's own camera the photo is exact as it is: no visibility test, so no specks or seams
+            float atCam = 1.0 - smoothstep(0.06, 0.45, length(eye - pcam[${k}]));
+            if (atCam > 0.5 || (d < dd + 0.04 + 0.012 * d && facing > 0.04)) {
               float ang = acos(clamp(dot(toC, toE), -1.0, 1.0));
               float edge = smoothstep(0.0, 0.06, min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)));
-              float a2 = ang * ang; float w = edge * smoothstep(0.04, 0.35, facing) / (0.0015 + a2 * a2) / (1.0 + 0.25 * d * d);
+              float a2 = ang * ang; float w = edge * mix(smoothstep(0.04, 0.35, facing), 1.0, atCam) / (0.0015 + a2 * a2) / (1.0 + 0.25 * d * d);
               acc += w * texture2D(pimg${k}, uv).rgb; ws += w;
             }
           }
@@ -139,7 +165,9 @@ export class PhotoProjector {
           vec3 toE = normalize(eye - vW);
           if (dot(N, toE) < 0.0) N = -N;
           vec3 acc = vec3(0.0); float ws = 0.0;
-          ${[0, 1, 2, 3, 4, 5].map(samp).join('\n')}
+          if (real > 0.0) {
+            ${samp(0)}
+          }
           vec3 col = base;
           if (ws > 0.0) col = mix(base, acc / ws, real * smoothstep(0.0, 0.6, ws));
           gl_FragColor = vec4(col, 1.0);

@@ -81,6 +81,7 @@ export class Walkthrough {
   // ---- photoreal mode: AI-photographed views shot from exact walkthrough camera poses
   private real: RealSpot[] = [];
   private proj?: PhotoProjector;
+  private lookDir = new THREE.Vector3();
   private realIdx = -1;
   private realPhase: 'off' | 'walk' | 'glide' | 'show' = 'off';
   private realShow = true;   // false: just arrive at the photo pose (room list) and keep walking
@@ -771,7 +772,7 @@ export class Walkthrough {
       this.camera.fov = g.f0 + (g.f1 - g.f0) * e;
       this.camera.updateProjectionMatrix();
       this.camera.updateMatrixWorld();
-      this.proj?.update(this.camera.position, this.real[this.realIdx]?.room);
+      this.proj?.update(this.camera.position, this.real[this.realIdx]?.room, this.camera.getWorldDirection(this.lookDir));
       if (g.t >= 1 && !this.realShow) { this.exitReal(); this.adapt(dt); return; }
       if (g.t >= 1) {
         this.realPhase = 'show';
@@ -904,7 +905,7 @@ export class Walkthrough {
     this.camera.position.set(this.pos.x, EYE + Math.sin(this.bob) * 0.013 * sp, this.pos.z);
     this.camera.rotation.set(this.pitch, this.yaw, Math.sin(this.bob * 0.5) * 0.003 * sp, 'YXZ');
     this.camera.updateMatrixWorld();
-    this.proj?.update(this.camera.position, this.room?.id);
+    this.proj?.update(this.camera.position, this.room?.id, this.camera.getWorldDirection(this.lookDir));
     const by = -this.pos.z;
     const r = this.rooms.find((q) => this.pos.x >= q.rect[0] && this.pos.x <= q.rect[1] && by >= q.rect[2] && by <= q.rect[3]);
     if (r && r.id !== this.room?.id) { this.room = r; this.roomChanged(); }
