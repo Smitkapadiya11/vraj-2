@@ -46,8 +46,8 @@ export class Ground {
     base.position.y = -0.7;
     base.receiveShadow = true;
     this.group.add(base, this.map);
-    this.tile(`/map/far_2k.webp?v=${__BUILD__}`, 4096, -0.45, false);
-    this.tile(`/map/${mobile ? 'near_2k' : 'near_4k'}.webp?v=${__BUILD__}`, 1200, -0.15, true);
+    this.tile(`./map/far_2k.webp?v=${__BUILD__}`, 4096, -0.45, false);
+    this.tile(`./map/${mobile ? 'near_2k' : 'near_4k'}.webp?v=${__BUILD__}`, 1200, -0.15, true);
   }
 
   private tile(url: string, size: number, y: number, shadows: boolean) {

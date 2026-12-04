@@ -30,7 +30,7 @@ export const SET_INFO: Record<PhotoSet, { en: string; gu: string; hi: string }> 
 };
 
 export const photoSrc = (p: SitePhoto, thumb = false) =>
-  p.video ? (thumb ? `/site/${p.id}_p.jpg` : `/site/${p.id}.mp4`) : `/site/${p.id}${thumb ? '_t' : ''}.jpg`;
+  p.video ? (thumb ? `./site/${p.id}_p.jpg` : `./site/${p.id}.mp4`) : `./site/${p.id}${thumb ? '_t' : ''}.jpg`;
 
 /** Which real photos best match a balcony view (tower, floor, direction). */
 export function photosForView(tower: string, floor: number, dir: Dir, gardenFacing: boolean): SitePhoto[] {
@@ -46,8 +46,8 @@ export function photosForView(tower: string, floor: number, dir: Dir, gardenFaci
 
 // ---------------------------------------------------------------- real balcony views (stitched from the site clips)
 export interface RealSrc { src: string; thumb: string; kind: 'pano' | 'photo'; capFloor: number; capTower: string; set: PhotoSet; nearest?: boolean }
-const pano = (id: string, set: PhotoSet, capFloor: number, capTower: string): RealSrc => ({ src: `/site/pano/${id}.jpg`, thumb: `/site/pano/${id}_t.jpg`, kind: 'pano', capFloor, capTower, set });
-const photo = (id: string, set: PhotoSet, capFloor: number, capTower: string): RealSrc => ({ src: `/site/${id}.jpg`, thumb: `/site/${id}_t.jpg`, kind: 'photo', capFloor, capTower, set });
+const pano = (id: string, set: PhotoSet, capFloor: number, capTower: string): RealSrc => ({ src: `./site/pano/${id}.jpg`, thumb: `./site/pano/${id}_t.jpg`, kind: 'pano', capFloor, capTower, set });
+const photo = (id: string, set: PhotoSet, capFloor: number, capTower: string): RealSrc => ({ src: `./site/${id}.jpg`, thumb: `./site/${id}_t.jpg`, kind: 'photo', capFloor, capTower, set });
 
 const EAST_HIGH = [pano('162359770', 'east-high', 14, 'A/B'), pano('164327625', 'east-high', 14, 'A/B'), pano('162414116', 'east-high', 14, 'A/B'),
   pano('162422290', 'east-high', 14, 'A/B'), photo('162353359', 'east-high', 14, 'A/B'), photo('164350281', 'east-high', 14, 'A/B')];

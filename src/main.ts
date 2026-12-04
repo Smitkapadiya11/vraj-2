@@ -17,6 +17,8 @@ import { t, setLang, getLang, onLang, type Lang } from './ui/i18n';
 import { L, DIR3, TAG3, room, ABOUT, HIGHLIGHTS3, AMENITIES3, SPECS_EXT3, SPECS_INT3, NEARBY3, TOUR3 } from './data/i18nContent';
 import { SITE_PHOTOS, SET_INFO, photoSrc, type SitePhoto } from './data/sitePhotos';
 import { icon } from './ui/icons';
+import { sales } from './sales/store';
+import { initSales, cardSalesHtml, bindCardSales, unitExtra, floorExtra, waRef, trackOpen } from './sales/ui';
 
 // ------------------------------------------------------------------ setup
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T;
@@ -35,12 +37,12 @@ const walk = new Walkthrough(world);
 // photoreal room photos (Higgsfield, from the walkthrough renders): /walk/photo/index.json -> { living: ['living.jpg', ...], ... }
 const PHOTO_KEY: Record<string, string> = { living: 'living', kitchen: 'kitchen', bed2: 'master', bed1: 'bedroom', roadbalcony: 'balcony' };
 let walkPhotos: Record<string, string[]> = {};
-fetch(`/walk/photo/index.json?v=${__BUILD__}`).then((r) => (r.ok ? r.json() : {})).then((j) => (walkPhotos = j)).catch(() => {});
+fetch(`./walk/photo/index.json?v=${__BUILD__}`).then((r) => (r.ok ? r.json() : {})).then((j) => (walkPhotos = j)).catch(() => {});
 function openWalkPhotos(key: string, title: string) {
   const list = walkPhotos[key] || [];
   if (!list.length) return;
   openModal(`<div class="eyebrow">📸 Photoreal view</div><h2>${title}</h2>
-    <div class="gal">${list.map((f) => `<figure data-s="/walk/photo/${f}"><img loading="lazy" src="/walk/photo/${f}" alt="${title}, photoreal view"></figure>`).join('')}</div>
+    <div class="gal">${list.map((f) => `<figure data-s="./walk/photo/${f}"><img loading="lazy" src="./walk/photo/${f}" alt="${title}, photoreal view"></figure>`).join('')}</div>
     <p class="note">Photoreal visualisation of this 3D sample flat (AI-enhanced from the walkthrough render). Finishes are indicative.</p>`);
   $('#sheet').querySelectorAll<HTMLElement>('figure').forEach((f) => (f.onclick = () => lightbox(f.dataset.s!, title)));
 }
@@ -279,11 +281,11 @@ function renderCtx() {
       <div class="unit-list">${unitsOf(tw, S.floor).map((u) => `
         <button class="unit-item ${u.id === S.unit ? 'on' : ''}" data-u="${u.id}">
           <i class="dot ${u.status}"></i>
-          <div><b>${u.id}</b><small>Type ${u.type} · ${u.roomArea} sq ft · ${L(DIR3[u.facing])} · ${L(TAG3[u.tag])}</small></div>
+          <div><b>${u.id}</b><small>Type ${u.type} · ${u.roomArea} sq ft · ${L(DIR3[u.facing])} · ${L(TAG3[u.tag])}${unitExtra(u)}</small></div>
           <span class="muted" style="font-size:12px">${t(u.status)}</span>
         </button>`).join('')}</div>` : ''}
     <div class="eyebrow step-l" style="margin-top:16px">${S.floor ? t('floor') : t('chooseFloor')}</div>
-    <div class="floor-list">${floors.map((f) => `<button class="floor-row ${f === S.floor ? 'on' : ''}" data-f="${f}"><span class="n">${f}</span><span class="u">${unitsOf(tw, f).map((u) => `<i style="background:${'#' + STATUS_COLOR[u.status].toString(16).padStart(6, '0')}"></i>`).join('')}</span></button>`).join('')}</div>
+    <div class="floor-list">${floors.map((f) => `<button class="floor-row ${f === S.floor ? 'on' : ''}" data-f="${f}"><span class="n">${f}</span><span class="u">${unitsOf(tw, f).map((u) => `<i style="background:${'#' + STATUS_COLOR[u.status].toString(16).padStart(6, '0')}"></i>`).join('')}</span>${floorExtra(tw, f)}</button>`).join('')}</div>
     <div class="legend"><span><i class="dot available"></i>${t('available')}</span><span><i class="dot hold"></i>${t('hold')}</span><span><i class="dot sold"></i>${t('sold')}</span></div>
     </div>`;
   $('#crCampus').onclick = () => goCampus();
@@ -313,6 +315,7 @@ function renderCard() {
         <div><small>${t('height')}</small><b>${u.heightM.toFixed(1)} m</b><small>${t('floor')} ${u.floor} of 14</small></div>
         <div><small>${t('type')}</small><b>2 BHK · ${u.type}</b><small>${PLANS[u.type].rooms.filter((r) => r.kind === 'toilet').length} toilets${PLANS[u.type].rooms.some((r) => r.kind === 'balcony') ? ' · balcony' : ''}</small></div>
       </div>
+      ${cardSalesHtml(u)}
       <div class="actions">
         <button class="btn primary wide" id="aTour">${icon('eye')}${t('walkthrough')}</button>
         ${u.tower === 'A' || u.tower === 'B' ? `<button class="btn wide" id="aBal">${icon('img')}${t('balcony14')}</button>` : ''}
@@ -323,7 +326,8 @@ function renderCard() {
         <a class="btn wide wa" id="aWa" href="${waLink(u)}" target="_blank" rel="noopener">${icon('wa')}${t('whatsapp')}</a>
       </div>
     </div>`;
-  $('#cardX').onclick = () => { S.unit = null; S.mode = 'tower'; refreshFloor(); orbit.focus(null); syncPhoto(); renderCard(); renderCtx(); syncHash(); };
+  bindCardSales(u);
+  $('#cardX').onclick = () => { trackOpen(null); S.unit = null; S.mode = 'tower'; refreshFloor(); orbit.focus(null); syncPhoto(); renderCard(); renderCtx(); syncHash(); };
   const ab = document.getElementById('aBal');
   if (ab) ab.onclick = () => openWalk('balcony');
   $('#aTour').onclick = () => openWalk('door');
@@ -339,7 +343,8 @@ function waLink(u?: Unit, extra = '') {
   const msg = u
     ? `Hello, I am interested in Vraj Platinum flat ${u.id} (Tower ${u.tower}, Floor ${u.floor}, 2 BHK Type ${u.type}). Please share price & availability.${extra}`
     : `Hello, I would like details of Vraj Platinum, Sarthana (2 BHK).${extra}`;
-  return `https://wa.me/${PROJECT.phone.replace('+', '')}?text=${encodeURIComponent(msg)}`;
+  const ref = waRef();
+  return `https://wa.me/${PROJECT.phone.replace('+', '')}?text=${encodeURIComponent(msg + ref)}`;
 }
 
 // ------------------------------------------------------------------ navigation in 3D
@@ -357,6 +362,7 @@ function towerCam(tw: string, floor?: number | null) {
   return { pos, target };
 }
 function goCampus() {
+  trackOpen(null);
   orbit.focus(null);
   realView.close();
   context.clear.value = 40;
@@ -405,6 +411,7 @@ function selectUnit(id: string) {
     campus.slice(u.tower, u.floor);
   }
   S.unit = id; S.mode = 'unit';
+  trackOpen(id);
   refreshFloor();
   if (photoActive()) {
     syncPhoto();
@@ -429,13 +436,15 @@ function refreshFloor() {
 }
 
 // ------------------------------------------------------------------ the one real balcony view (14th floor, Tower A/B, road side)
-const BALCONY = { src: IS_MOBILE ? '/site/pano/vp360_A14_m.jpg' : '/site/pano/vp360_A14.jpg', tower: 'A', floor: 14 };
+const BALCONY = { src: IS_MOBILE ? './site/pano/vp360_A14_m.jpg' : './site/pano/vp360_A14.jpg', tower: 'A', floor: 14 };
 const BAL_UNIT = UNITS.find((u) => u.tower === BALCONY.tower && u.floor === BALCONY.floor && u.flat.views.some((v) => v.dir === 'E'))!;
 let balReturn: { unit: string | null; tower: string | null; floor: number | null } | null = null;
 let TOUR: Record<string, TourNode> | null = null;
-const tourReady = fetch(`/site/tour/tour.json?v=${__BUILD__}`).then((r) => (r.ok ? r.json() : null)).then((j) => {
+const tourReady = fetch(`./site/tour/tour.json?v=${__BUILD__}`).then((r) => (r.ok ? r.json() : null)).then((j) => {
   if (!j) return null;
-  const base = IS_MOBILE ? j.mobileBase : j.base;
+  const rel = (x: string) => (x && x.startsWith('/') ? '.' + x : x);   // relative, so it also works inside a sandboxed host
+  const base = rel(IS_MOBILE ? j.mobileBase : j.base);
+  j.thumbBase = rel(j.thumbBase);
   TOUR = {};
   for (const [id, n] of Object.entries<{ label: string; hs: TourNode['hs'] }>(j.nodes)) {
     TOUR[id] = { id, label: t(`room_${id}` as Parameters<typeof t>[0]) || n.label, hs: n.hs, src: `${base}/${id}.jpg?v=${j.v}`, thumb: `${j.thumbBase}/${id}.jpg?v=${j.v}` };
@@ -882,7 +891,7 @@ function openSampleFlat() {
 function openLocation() {
   openModal(`<div class="eyebrow">${t('location')}</div><h2>Sarthana, Surat</h2>
     <div class="loc">
-      <div><img src="/img/location-map.jpg" alt="Location map" style="cursor:zoom-in" id="locImg">
+      <div><img src="./img/location-map.jpg" alt="Location map" style="cursor:zoom-in" id="locImg">
         <p class="note">${PROJECT.address}<br>${PROJECT.addressGu}</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <a class="btn primary" href="${PROJECT.mapsUrl}" target="_blank" rel="noopener">${icon('pin')}${t('directions')}</a>
@@ -894,7 +903,7 @@ function openLocation() {
         <div class="nearby">${NEARBY3.map((n) => `<div><span>${L(n.t)}</span><small>${L(n.note)}</small></div>`).join('')}</div>
         <p class="note">Landmarks as marked on the brochure’s location map. The 3D scene sits on live satellite imagery of the actual plot (21.2318° N, 72.9137° E).</p></div>
     </div>`);
-  $('#locImg').onclick = () => lightbox('/img/location-map.jpg', 'Location map · Vraj Platinum');
+  $('#locImg').onclick = () => lightbox('./img/location-map.jpg', 'Location map · Vraj Platinum');
   $('#locGps').onclick = () => {
     const out = $('#gpsOut');
     if (!navigator.geolocation) { out.textContent = 'Location is not available in this browser.'; return; }
@@ -1034,7 +1043,7 @@ function openEnquiry() {
       <button class="btn primary" id="eGo" style="width:100%">${icon('wa')}${t('send')}</button>
       <p class="note">Opens WhatsApp with your message to the Vraj Platinum sales desk. Nothing is stored on this website.</p>
     </div><div>
-      <img src="/img/entrance.jpg" style="width:100%;border-radius:14px" alt="">
+      <img src="./img/entrance.jpg" style="width:100%;border-radius:14px" alt="">
       <p class="note">${PROJECT.address}</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" href="tel:${PROJECT.phone}">${icon('phone')}${t('call')}</a><a class="btn" href="${PROJECT.mapsUrl}" target="_blank" rel="noopener">${icon('pin')}${t('directions')}</a></div>
     </div></div>`);
@@ -1082,7 +1091,7 @@ function showGuide() {
     ['wa', t('step4t'), t('step4d')],
   ];
   g.innerHTML = `<div class="guide-card panel">
-    <img src="/img/logo.png" alt="Vraj Platinum">
+    <img src="./img/logo.png" alt="Vraj Platinum">
     <div class="eyebrow">${t('howTo')}</div>
     <ol>${steps.map(([ic, ti, d], i) => `<li><span class="n">${i + 1}</span><div><b>${icon(ic)}${ti}</b><small>${d}</small></div></li>`).join('')}</ol>
     <button class="btn primary big" id="gTour">${icon('play')}${t('startTour')}</button>
@@ -1132,5 +1141,13 @@ function renderAll() {
 document.documentElement.lang = getLang();
 setHour(10); // morning sun on the road (east) and garden (south) faces the default views look at
 renderAll();
+// ------------------------------------------------------------------ PinYourSite Sales OS (demo mode)
+initSales({
+  S, selectUnit, selectTower: (tw, f) => selectTower(tw, f ?? null), goCampus, openModal, closeModal, toast,
+  rerender: () => { refreshFloor(); renderCtx(); renderCard(); rebuildUnitLabels(); updateTowerLabelText(); if (orbit.active) syncPhoto(); },
+  showHeat: (f) => campus.showHeat(f),
+  isMobile: IS_MOBILE,
+});
+void sales;
 world.renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); toast('Graphics paused — tap to reload'); setTimeout(() => location.reload(), 1500); });
 (window as unknown as { vp: unknown }).vp = { walk, openWalk, world, campus, ground, context, trees, S, droneTour, stopTour, selectUnit, openBalconyView, openInterior, showGuide, goCampus, setHour, selectTower, selectFloor };

@@ -29,7 +29,7 @@ export const PROJECT = {
   phoneDisplay: '81407 70800',
   mapsUrl: 'https://www.google.com/maps/search/?api=1&query=21.2318382,72.9136999',
   mapsShort: 'https://goo.gl/maps/is2XXMe5j7LtyRaS9',
-  brochure: '/media/Vraj-Platinum-Brochure.pdf',
+  brochure: './media/Vraj-Platinum-Brochure.pdf',
   team: [
     { role: 'A project by', name: 'Vraj Group' },
     { role: 'Architect', name: 'Aayojan Architect' },
@@ -91,28 +91,28 @@ export const PROJECT = {
 };
 
 export const GALLERY = [
-  { src: '/img/night.jpg', title: 'Twin towers at dusk', cat: 'Exterior' },
-  { src: '/img/entrance.jpg', title: 'Grand entrance on the 100 ft road', cat: 'Exterior' },
-  { src: '/img/exterior-day.jpg', title: 'Enter a world like no other', cat: 'Exterior' },
-  { src: '/img/garden-aerial.jpg', title: 'Central landscaped garden', cat: 'Amenities' },
-  { src: '/img/balcony-render.jpg', title: 'A view that soothes your soul', cat: 'Lifestyle' },
-  { src: '/img/lobby.jpg', title: 'Grand foyer & reception', cat: 'Amenities' },
-  { src: '/img/water-feature.jpg', title: 'Water body & fountains', cat: 'Amenities' },
-  { src: '/img/pathway.jpg', title: 'Landscaped pathways', cat: 'Amenities' },
-  { src: '/img/tower-day.jpg', title: 'Garden-side elevation', cat: 'Exterior' },
-  { src: '/img/twin-towers.jpg', title: 'Front elevation', cat: 'Exterior' },
-  { src: '/img/aerial-top.jpg', title: 'Aerial view with rooftop solar', cat: 'Exterior' },
-  { src: '/img/campus-model.jpg', title: 'Campus massing model', cat: 'Plans' },
-  { src: '/img/layout.jpg', title: 'Typical layout plan', cat: 'Plans' },
-  { src: '/img/iso-a.jpg', title: 'Type A · isometric', cat: 'Plans' },
-  { src: '/img/iso-b.jpg', title: 'Type B · isometric', cat: 'Plans' },
+  { src: './img/night.jpg', title: 'Twin towers at dusk', cat: 'Exterior' },
+  { src: './img/entrance.jpg', title: 'Grand entrance on the 100 ft road', cat: 'Exterior' },
+  { src: './img/exterior-day.jpg', title: 'Enter a world like no other', cat: 'Exterior' },
+  { src: './img/garden-aerial.jpg', title: 'Central landscaped garden', cat: 'Amenities' },
+  { src: './img/balcony-render.jpg', title: 'A view that soothes your soul', cat: 'Lifestyle' },
+  { src: './img/lobby.jpg', title: 'Grand foyer & reception', cat: 'Amenities' },
+  { src: './img/water-feature.jpg', title: 'Water body & fountains', cat: 'Amenities' },
+  { src: './img/pathway.jpg', title: 'Landscaped pathways', cat: 'Amenities' },
+  { src: './img/tower-day.jpg', title: 'Garden-side elevation', cat: 'Exterior' },
+  { src: './img/twin-towers.jpg', title: 'Front elevation', cat: 'Exterior' },
+  { src: './img/aerial-top.jpg', title: 'Aerial view with rooftop solar', cat: 'Exterior' },
+  { src: './img/campus-model.jpg', title: 'Campus massing model', cat: 'Plans' },
+  { src: './img/layout.jpg', title: 'Typical layout plan', cat: 'Plans' },
+  { src: './img/iso-a.jpg', title: 'Type A · isometric', cat: 'Plans' },
+  { src: './img/iso-b.jpg', title: 'Type B · isometric', cat: 'Plans' },
 ];
 
 export const SAMPLE_FLAT = {
-  video: '/media/sample-flat.mp4',
-  poster: '/media/sample-flat-poster.jpg',
-  stills: [1, 2, 3, 4, 5, 6, 7, 8].map((i) => `/img/sample-${i}.jpg`),
+  video: './media/sample-flat.mp4',
+  poster: './media/sample-flat-poster.jpg',
+  stills: [1, 2, 3, 4, 5, 6, 7, 8].map((i) => `./img/sample-${i}.jpg`),
 };
 
-export const PLAN_IMG: Record<string, string> = { A: '/img/plan-a.jpg', B: '/img/plan-b.jpg', C: '/img/plan-c.jpg' };
-export const ISO_IMG: Record<string, string> = { A: '/img/iso-a.jpg', B: '/img/iso-b.jpg', C: '/img/iso-b.jpg' };
+export const PLAN_IMG: Record<string, string> = { A: './img/plan-a.jpg', B: './img/plan-b.jpg', C: './img/plan-c.jpg' };
+export const ISO_IMG: Record<string, string> = { A: './img/iso-a.jpg', B: './img/iso-b.jpg', C: './img/iso-b.jpg' };

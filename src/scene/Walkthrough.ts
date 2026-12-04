@@ -28,7 +28,7 @@ export type WalkHooks = {
   t: (k: WalkText) => string;
 };
 
-const BASE = '/walk';
+const BASE = './walk';
 const EYE = 1.56;
 const R = 0.22;               // body radius (m)
 const CELL = 0.1;             // nav-grid cell (m)

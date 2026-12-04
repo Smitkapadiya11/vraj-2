@@ -34,7 +34,7 @@ const texCache = new Map<string, THREE.Texture>();
 function tex(f: string, m: number, anis: number, color = true) {
   const k = f + m;
   if (!texCache.has(k)) {
-    const t = texLoader.load(`/tex/${f}.jpg?v=${__BUILD__}`);
+    const t = texLoader.load(`./tex/${f}.jpg?v=${__BUILD__}`);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     t.repeat.set(1 / m, 1 / m);
@@ -61,6 +61,7 @@ export class Campus {
   towerPick: THREE.Mesh[] = [];
   unitPick: THREE.Mesh[] = [];
   overlay = new THREE.Group();
+  heat = new THREE.Group();     // Sales OS demand heatmap (one translucent volume per flat)
   nightUniform = { value: 0 };
   timeUniform = { value: 0 };
   lampLights: THREE.PointLight[] = [];
@@ -69,11 +70,12 @@ export class Campus {
 
   constructor(private world: World) {
     this.root.add(this.overlay);
+    this.root.add(this.heat);
     world.scene.add(this.root);
   }
 
   async load(onProgress: (p: number) => void) {
-    const files = ['towers', 'site', 'props'].map((f) => `/models/${f}.glb?v=${__BUILD__}`);
+    const files = ['towers', 'site', 'props'].map((f) => `./models/${f}.glb?v=${__BUILD__}`);
     const done = [0, 0, 0];
     const gl = await Promise.all(files.map((f, i) => loader.loadAsync(f, (e) => {
       if (e.total) done[i] = e.loaded / e.total;
@@ -348,6 +350,21 @@ export class Campus {
       }
       this.overlay.add(m);
       this.unitPick.push(m);
+    }
+  }
+
+  /** Colour every flat of every tower (demand heatmap); null clears it. */
+  showHeat(colorOf: ((u: Unit) => number) | null) {
+    this.heat.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } });
+    this.heat.clear();
+    if (!colorOf) return;
+    for (const u of UNITS) {
+      const [x0, x1, y0, y1] = u.flat.rect;
+      const g = new THREE.BoxGeometry(x1 - x0 + 0.7, FH * 0.86, y1 - y0 + 0.7);
+      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: colorOf(u), transparent: true, opacity: u.status === 'sold' ? 0.22 : 0.74, depthWrite: false }));
+      m.position.copy(toV((x0 + x1) / 2, (y0 + y1) / 2, GH + (u.floor - 1) * FH + FH / 2));
+      m.renderOrder = 4;
+      this.heat.add(m);
     }
   }
 
