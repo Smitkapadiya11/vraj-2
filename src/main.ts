@@ -2,6 +2,7 @@ import './styles.css';
 import * as THREE from 'three';
 import gsap from 'gsap';
 import { World, IS_MOBILE } from './scene/World';
+import { PhotoWalk } from './scene/PhotoWalk';
 import { Campus, toV, STATUS_COLOR } from './scene/Campus';
 import { Ground } from './scene/Ground';
 import { Context } from './scene/Context';
@@ -57,6 +58,13 @@ walk.hooks = {
   enquireHref: () => waLink(undefined, ' I just walked through the Vraj Platinum sample flat in 3D and would like details.'),
   t: (k) => ({ realNote: t('wRealNote'), back3d: t('wBack3d'), loadFail: t('wLoadFail'), retry: t('wRetry'), clickLook: t('wClickLook'), rooms: t('wRooms'), balcony: t('wBalcony'), entrance: t('wEntrance'), exit: t('close'), enquire: t('enquire'), photo: t('wPhoto'),
     loading: t('walkLoading'), hintDesk: t('wHintDesk'), hintTouch: t('wHintTouch'), title: `${t('walkTitle')} · Type A` }[k]),
+};
+// Photoreal HD walk-in: the 19 sample-flat photographs, stepped through like a game; the 3D model stays one tap away
+const photoWalk = new PhotoWalk();
+photoWalk.hooks = {
+  onExit: () => closeOverlayMode(),
+  on3D: () => { photoWalk.close(); open3DWalk(); },
+  enquireHref: () => waLink(undefined, ' I just walked through the Vraj Platinum sample flat and would like details.'),
 };
 const realView = new RealView(world);
 // photoreal orbit (pre-rendered Cycles frames); falls back to live 3D when the renders aren't deployed
@@ -143,7 +151,7 @@ async function enter(fromHash: boolean) {
 // ------------------------------------------------------------------ chrome (mobile-first: one bottom tab bar)
 function activeTab() {
   if (touring) return 'drone';
-  if (S.mode === 'balcony' || walk.active) return 'balcony';
+  if (S.mode === 'balcony' || walk.active || photoWalk.active) return 'balcony';
   if ($('#modal').classList.contains('on')) return modalTab;
   // desktop keeps the panel open as part of exploring: Flats lights up only once the visitor picks homes
   return ctxOpen && (IS_MOBILE || homesPicked || !!S.tower) ? 'homes' : 'explore';
@@ -505,6 +513,15 @@ async function openWalk(at: 'door' | 'balcony' = 'door') {
   stopTour();
   if (S.mode === 'balcony') exitBalcony();
   if (S.mode === 'interior' && !walk.active) interior.close();
+  if (walk.active) walk.close();
+  closeModal();
+  S.mode = 'interior';
+  renderAll();
+  await photoWalk.open(at);
+  syncHash();
+}
+async function open3DWalk(at: 'door' | 'balcony' = 'door') {
+  stopTour();
   closeModal();
   S.mode = 'interior';
   renderAll();
@@ -523,6 +540,15 @@ async function openInterior(type: 'A' | 'B' | 'C') {
   hint(t('dragHint'));
 }
 function closeOverlayMode() {
+  if (photoWalk.active) {
+    photoWalk.close();
+    if (!walk.active) {
+      closeInside();
+      S.mode = S.unit ? 'unit' : S.tower ? 'tower' : 'campus';
+      renderAll(); syncHash();
+      return;
+    }
+  }
   if (walk.active) {
     closeInside();
     S.mode = 'campus';
@@ -561,7 +587,7 @@ function renderHud(type?: string, progress?: number) {
     $('#hudX').onclick = () => closeOverlayMode();
     return;
   }
-  if (S.mode === 'interior' && walk.active) {    // the walkthrough draws its own full-screen UI
+  if (S.mode === 'interior' && (walk.active || photoWalk.active)) {    // the walkthrough draws its own full-screen UI
     h.classList.add('hidden');
     chips.classList.add('hidden');
     return;
@@ -1115,7 +1141,7 @@ function syncHash() {
   if (S.floor) h += `/${S.floor}`;
   if (S.unit) h += `/${S.unit}`;
   if (S.mode === 'balcony') h = tourAt === 'balcony' ? '#/balcony' : `#/balcony/${tourAt}`;
-  if (S.mode === 'interior') h = walk.active ? '#/walk' : h + '/interior';
+  if (S.mode === 'interior') h = (walk.active || photoWalk.active) ? '#/walk' : h + '/interior';
   if (location.hash !== h) history.replaceState(null, '', h);
 }
 function route() {
@@ -1153,4 +1179,4 @@ initSales({
 });
 void sales;
 world.renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); toast('Graphics paused — tap to reload'); setTimeout(() => location.reload(), 1500); });
-(window as unknown as { vp: unknown }).vp = { walk, openWalk, world, campus, ground, context, trees, S, droneTour, stopTour, selectUnit, openBalconyView, openInterior, showGuide, goCampus, setHour, selectTower, selectFloor };
+(window as unknown as { vp: unknown }).vp = { walk, openWalk, world, campus, ground, context, trees, S, droneTour, stopTour, selectUnit, openBalconyView, openInterior, showGuide, goCampus, setHour, selectTower, selectFloor, photoWalk };
