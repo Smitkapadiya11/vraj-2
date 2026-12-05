@@ -32,7 +32,7 @@ const D = {
   wRealNote: ['Photoreal view · AI-enhanced from this 3D flat · finishes indicative', 'ફોટોરિયલ વ્યૂ · આ 3D ફ્લેટ પરથી AI વડે · ફિનિશ સૂચક', 'फ़ोटोरियल व्यू · इसी 3D फ्लैट से AI द्वारा · फ़िनिश सांकेतिक'],
   wBack3d: ['Back to 3D', '3D માં પાછા', '3D में वापस'],
   wHintDesk: ['Move the <b>mouse</b> to look · <b>W A S D</b> to walk · <b>Shift</b> run · <b>click</b> the floor to walk there · <b>Esc</b> free the cursor', '<b>માઉસ</b> ફેરવી જુઓ · <b>W A S D</b> ચાલો · <b>Shift</b> ઝડપ · ફ્લોર પર <b>ક્લિક</b> કરી ત્યાં જાઓ · <b>Esc</b> કર્સર છોડો', '<b>माउस</b> घुमाकर देखें · <b>W A S D</b> चलें · <b>Shift</b> तेज़ · फ़र्श पर <b>क्लिक</b> करके वहाँ जाएँ · <b>Esc</b> कर्सर छोड़ें'],
-  wHintTouch: ['Left stick to walk · drag anywhere to look · tap the floor to walk there', 'ડાબી સ્ટિકથી ચાલો · ગમે ત્યાં ખેંચીને જુઓ · ફ્લોર પર ટેપ કરી ત્યાં જાઓ', 'बाईं स्टिक से चलें · कहीं भी ड्रैग करके देखें · फ़र्श पर टैप करके वहाँ जाएँ'],
+  wHintTouch: ['Thumb anywhere on the left to walk (push to the edge to jog) · drag right side to look · tap the floor to walk there', 'ડાબી બાજુ અંગૂઠો મૂકી ચાલો (કિનારે ધકેલો તો ઝડપથી) · જમણી બાજુ ખેંચીને જુઓ · ફ્લોર પર ટેપ કરી ત્યાં જાઓ', 'बाईं ओर अंगूठा रखकर चलें (किनारे तक धकेलें तो तेज़) · दाईं ओर ड्रैग करके देखें · फ़र्श पर टैप करके वहाँ जाएँ'],
   floorPlan: ['Floor plan', 'ફ્લોર પ્લાન', 'फ्लोर प्लान'],
   costSheet: ['Cost & EMI', 'કિંમત અને EMI', 'कीमत और EMI'],
   shortlist: ['Shortlist', 'શોર્ટલિસ્ટ', 'शॉर्टलिस्ट'],

@@ -6,9 +6,11 @@
  *  - glowing floor rings mark the spots you can see from here; tap one (or click near it, or press W / ↑) to walk there
  *  - ‹ › (or A / D, ← / →) turn to the next photo taken from about the same place
  *  - S / ↓ steps back, the floor plan and room chips jump anywhere
+ *  - game controller: left stick / D-pad / Ⓐ walk and turn, right stick looks around the photo, Ⓨ 3D walk, Ⓑ exit
  * A step is a zoom into the target point while the next photo settles in, which reads as walking forward.
  */
 import { IS_MOBILE } from './World';
+import { gamepad, Btn } from './Gamepad';
 
 type Spot = { key: string; room: string; label: string; pos: [number, number, number]; target: [number, number, number]; hfov: number };
 type Room = { id: string; name: string; rect: [number, number, number, number] };
@@ -169,6 +171,32 @@ export class PhotoWalk {
     };
     addEventListener('keydown', key);
     this.offKeys = () => removeEventListener('keydown', key);
+    this.padLoop();
+  }
+
+  /** controller: sticks act like the arrow keys (one step per push, repeating while held), right stick pans */
+  private padLoop() {
+    let last = performance.now(), cool = 0, prevDir = '';
+    const loop = (now: number) => {
+      if (!this.ui) return;
+      requestAnimationFrame(loop);
+      const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      if (!this.active || !gamepad.poll(dt)) return;
+      const g = gamepad, H = this.hooks;
+      if (g.hit(Btn.B) || g.hit(Btn.Menu)) { H?.onExit(); return; }
+      if (g.hit(Btn.Y) && H?.on3D) { H.on3D(); return; }
+      if (g.look.x || g.look.y) this.setPan(this.pan.x - g.look.x * 900 * dt, this.pan.y - g.look.y * 600 * dt);
+      const mx = g.move.x, my = g.move.y;
+      const dir = my < -0.55 || g.down(Btn.Up) || g.down(Btn.A) ? 'f' : my > 0.55 || g.down(Btn.Down) ? 'b' : mx < -0.55 || g.down(Btn.Left) || g.down(Btn.LB) ? 'l' : mx > 0.55 || g.down(Btn.Right) || g.down(Btn.RB) ? 'r' : '';
+      cool = Math.max(0, cool - dt);
+      if (!dir) { prevDir = ''; return; }
+      if (dir === prevDir && cool > 0) return;
+      if (this.busy) return;
+      cool = dir === prevDir ? 0.55 : 0.75; prevDir = dir;
+      if (dir === 'f') this.forward(); else if (dir === 'b') this.back(); else this.turn(dir === 'l' ? 1 : -1);
+      g.rumble(0.08, 0.15, 40);
+    };
+    requestAnimationFrame(loop);
   }
 
   private fillChips() {

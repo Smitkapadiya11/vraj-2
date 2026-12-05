@@ -11,7 +11,7 @@ import * as THREE from 'three';
  *    their own camera they would smear, so only one is shown, near its own camera and facing its way.
  * Surfaces no photo sees fall back to the baked lightmap. Photos and their depth maps load lazily, nearest first.
  */
-export type RealSpot = { key: string; room: string; label?: string; pos: [number, number, number]; target: [number, number, number]; hfov: number };
+export type RealSpot = { key: string; room: string; label?: string; pos: [number, number, number]; target: [number, number, number]; hfov: number; gpt?: boolean };
 
 const K = 6;          // photos sampled per pixel; 2K+1 texture units stays under the 16 every GPU has
 const DEP_W = 960, DEP_H = 540;
@@ -26,6 +26,7 @@ export class PhotoProjector {
     pvp: { value: Array.from({ length: K }, () => new THREE.Matrix4()) },
     pcam: { value: Array.from({ length: K }, () => new THREE.Vector3()) },
     pon: { value: new Array<number>(K).fill(0) },
+    pw: { value: new Array<number>(K).fill(1) },     // per-photo trust: the photoreal GPT shots outweigh the older ones
     pimg0: { value: null as THREE.Texture | null }, pimg1: { value: null as THREE.Texture | null }, pimg2: { value: null as THREE.Texture | null },
     pimg3: { value: null as THREE.Texture | null }, pimg4: { value: null as THREE.Texture | null }, pimg5: { value: null as THREE.Texture | null },
     pdep0: { value: null as THREE.Texture | null }, pdep1: { value: null as THREE.Texture | null }, pdep2: { value: null as THREE.Texture | null },
@@ -118,7 +119,7 @@ export class PhotoProjector {
     const rank = this.cams.map((c, i) => {
       c.cam.getWorldDirection(this._cd);
       const face = f.dot(this._cd);            // photos looking away from your view see little of it
-      return { i, d: c.cam.position.distanceTo(eye) + (c.s.room === room ? 0 : 2.5) + (1 - face) * 1.2 };
+      return { i, d: c.cam.position.distanceTo(eye) + (c.s.room === room ? 0 : 2.5) + (1 - face) * 1.2 - (c.s.gpt ? 0.9 : 0) };
     }).sort((a, b) => a.d - b.d);
     for (const r of rank.slice(0, K + 4)) this.fetch(r.i);
     const ready = rank.filter((r) => this.cams[r.i].img).slice(0, K).map((r) => r.i);
@@ -158,6 +159,7 @@ export class PhotoProjector {
     for (let k = 0; k < K; k++) {
       const c = this.cams[rank[k]];
       this.uniforms.pon.value[k] = c ? 1 : 0;
+      this.uniforms.pw.value[k] = c?.s.gpt ? 8 : 1;
       if (c) { this.uniforms.pvp.value[k].copy(c.vp); this.uniforms.pcam.value[k].copy(c.cam.position); }
       u[`pimg${k}`].value = c?.img ?? null;
       u[`pdep${k}`].value = c?.dep?.texture ?? null;
@@ -191,6 +193,7 @@ export class PhotoProjector {
               float ang = acos(clamp(dot(toC, toE), -1.0, 1.0));
               float edge = smoothstep(0.0, 0.06, min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)));
               float a2 = ang * ang; float w = edge * mix(smoothstep(0.04, 0.35, facing), 1.0, atCam) / (0.0015 + a2 * a2) / (1.0 + 0.25 * d * d);
+              w *= pw[${k}];
               acc += w * texture2D(pimg${k}, uv).rgb; ws += w;
             }
           }
@@ -203,7 +206,7 @@ export class PhotoProjector {
         void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vUv = uv; gl_Position = projectionMatrix * viewMatrix * w; }`,
       fragmentShader: `
         uniform sampler2D lm;
-        uniform mat4 pvp[${K}]; uniform vec3 pcam[${K}]; uniform float pon[${K}];
+        uniform mat4 pvp[${K}]; uniform vec3 pcam[${K}]; uniform float pon[${K}]; uniform float pw[${K}];
         uniform sampler2D pimg0, pimg1, pimg2, pimg3, pimg4, pimg5;
         uniform sampler2D pdep0, pdep1, pdep2, pdep3, pdep4, pdep5;
         uniform vec3 eye; uniform float real; uniform float exact;

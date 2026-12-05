@@ -42,6 +42,11 @@ export class PhotoOrbit {
   onPick?: (id: string | null) => void;
   onFrame?: (f: number) => void;
   onHover?: (id: string | null, x: number, y: number) => void;
+  /** smooth 360: while the spin is moving, the live 3D model is shown (perfectly smooth), driven by this callback
+   *  with the continuous frame position; when it comes to rest on a frame, that photo fades in on top */
+  live?: (pos: number) => void;
+  onLive?: (on: boolean) => void;
+  private liveOn = false;
   best: Record<string, number> = {};
   mobile = matchMedia('(max-width: 860px)').matches;
 
@@ -68,6 +73,7 @@ export class PhotoOrbit {
   }
   get ready() { return !!this.m; }
   get frames() { return this.m?.frames ?? 48; }
+  get kinds(): Kind[] { return this.m?.kinds ?? ['day']; }
 
   private src(kind: Kind, f: number) {
     const base = this.mobile && this.m.mobileBase ? this.m.mobileBase : this.m.base;
@@ -137,6 +143,10 @@ export class PhotoOrbit {
     this.preload(k);
     this.lastDrawn = '';
   }
+  private preloadAround() {
+    const n = this.frames, c = Math.round(this.target);
+    for (const d of [0, 1, -1, 2, -2]) this.img(this.kind, ((c + d) % n + n) % n);
+  }
   spinTo(f: number) { this.target = this.nearest(f); }
   private nearest(f: number) {
     const n = this.frames;
@@ -187,16 +197,48 @@ export class PhotoOrbit {
     if (this.ids.has(f)) go(); else { this.loadIds(f); const iv = setInterval(() => { if (this.ids.has(f)) { clearInterval(iv); go(); } }, 60); setTimeout(() => clearInterval(iv), 4000); }
   }
 
+  /** where the photo sits on screen, in CSS pixels (to frame the live 3D camera exactly like the photo) */
+  frameRect() {
+    const r = this.fit(), d = this.cv.width / innerWidth;
+    return { x: r.x / d, y: r.y / d, w: r.dw / d, h: r.dh / d, W: innerWidth, H: innerHeight };
+  }
+  get ring() { return (this.m as unknown as { ring?: { radius: number; height: number; a0: number; target: number[]; fov: number; aspect: number } })?.ring; }
+
+  private liveStep() {
+    if (!this.live || !this.ring || this.zoom > 1.03 || this.tZoom > 1.03) return false;
+    const moving = !!this.drag || Math.abs(this.target - this.pos) > 0.004 || Math.abs(this.vel) > 0.002;
+    if (moving) {
+      if (!this.liveOn) { this.liveOn = true; this.el.classList.add('live'); this.onLive?.(true); }
+      this.live(this.pos);
+      return true;
+    }
+    if (this.liveOn) {
+      const f = this.frameIndex(), im = this.img(this.kind, f);
+      this.live(this.pos);
+      if (!im.complete || !im.naturalWidth) return true;          // keep the 3D until the photo is ready
+      this.liveOn = false; this.lastDrawn = '';
+      this.el.classList.remove('live');
+      setTimeout(() => { if (!this.liveOn) this.onLive?.(false); }, 450);
+    }
+    return false;
+  }
+
+  private lastT = performance.now();
   private tick() {
     if (!this.m) return;
+    const now = performance.now(), dt = Math.min(0.1, (now - this.lastT) / 1000); this.lastT = now;
+    const k60 = dt * 60;                                   // frame-rate independent easing (same feel at 30 or 120 fps)
     if (!this.drag) {
-      if (Math.abs(this.vel) > 0.002) { this.target += this.vel; this.vel *= 0.92; }
-      this.pos += (this.target - this.pos) * 0.18;
+      if (Math.abs(this.vel) > 0.002) { this.target += this.vel * k60; this.vel *= Math.pow(0.92, k60); }
+      else if (this.vel || this.target !== Math.round(this.target)) { this.vel = 0; this.target = Math.round(this.target); }   // come to rest exactly on a photo
+      this.pos += (this.target - this.pos) * (1 - Math.pow(1 - 0.18, k60));
+      if (Math.abs(this.target - this.pos) < 0.003) this.pos = this.target;
     }
     const pz = this.zoom;
     this.zoom += (this.tZoom - this.zoom) * 0.12; this.cx += (this.tcx - this.cx) * 0.12; this.cy += (this.tcy - this.cy) * 0.12;
     const moving = Math.abs(this.zoom - pz) > 1e-4 || Math.abs(this.tcx - this.cx) > 1e-4 || Math.abs(this.tcy - this.cy) > 1e-4;
     if (moving) this.lastDrawn = '';
+    if (this.liveStep()) { this.preloadAround(); return; }
     const f = this.frameIndex();
     this.loadIds(f);
     const key = `${this.kind}${f}|${this.zoom.toFixed(4)}|${this.cx.toFixed(4)}|${this.cy.toFixed(4)}|${this.cv.width}|${this.tintTower}|${this.tintFloor}|${this.tintAll}|${this.selected}|${this.hover}|${this.ids.has(f)}`;
@@ -246,13 +288,15 @@ export class PhotoOrbit {
         const inTower = this.tintAll || (this.towerOf(uid) === this.tintTower && (this.tintFloor == null || this.floorOf(uid) === this.tintFloor));
         const sel = uid === this.selected, hov = uid === this.hover;
         const base = COL[st];
-        c = sel ? [255, 255, 255, 170] : hov ? [base[0], base[1], base[2], 200] : inTower ? [base[0], base[1], base[2], this.kind === 'night' ? 120 : 105] : [0, 0, 0, 0];
+        // overview (all towers): only a light glaze so the photo stays a photo; a chosen tower / floor gets full colour
+        const glaze = this.tintAll && !this.tintTower ? 34 : this.kind === 'night' ? 120 : 105;
+        c = sel ? [255, 255, 255, 170] : hov ? [base[0], base[1], base[2], 200] : inTower ? [base[0], base[1], base[2], glaze] : [0, 0, 0, 0];
         cache.set(v, c);
       }
       if (!c[3]) continue;
       // thin dark edge between flats for a crisp, tiled look
       const x = j % w;
-      const edge = (x > 0 && a[j - 1] !== v) || (j >= w && a[j - w] !== v);
+      const edge = c[3] > 40 && ((x > 0 && a[j - 1] !== v) || (j >= w && a[j - w] !== v));
       const k = j * 4;
       d[k] = edge ? c[0] * 0.55 : c[0]; d[k + 1] = edge ? c[1] * 0.55 : c[1]; d[k + 2] = edge ? c[2] * 0.55 : c[2]; d[k + 3] = edge ? Math.min(255, c[3] + 60) : c[3];
     }

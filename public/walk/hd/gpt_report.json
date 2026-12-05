@@ -1,0 +1,92 @@
+{
+ "model": "gpt-image-2.6-flare",
+ "size": "2560x1440",
+ "quality": "medium",
+ "items": [
+  {
+   "name": "g_kitchen_00_0",
+   "used": true
+  },
+  {
+   "name": "p_balcony",
+   "used": true
+  },
+  {
+   "name": "p_balcony_b",
+   "used": true
+  },
+  {
+   "name": "p_bedroom",
+   "used": true
+  },
+  {
+   "name": "p_bedroom_b",
+   "used": true
+  },
+  {
+   "name": "p_bedroom_c",
+   "used": true
+  },
+  {
+   "name": "p_kitchen",
+   "used": true
+  },
+  {
+   "name": "p_kitchen_b",
+   "used": true
+  },
+  {
+   "name": "p_kitchen_c",
+   "used": true
+  },
+  {
+   "name": "p_living",
+   "used": true
+  },
+  {
+   "name": "p_living_b",
+   "used": true
+  },
+  {
+   "name": "p_living_c",
+   "used": true
+  },
+  {
+   "name": "p_living_d",
+   "used": true
+  },
+  {
+   "name": "p_living_e",
+   "used": true
+  },
+  {
+   "name": "p_master",
+   "used": true
+  },
+  {
+   "name": "p_master_b",
+   "used": true
+  },
+  {
+   "name": "p_master_c",
+   "used": true
+  },
+  {
+   "name": "p_master_d",
+   "used": true
+  },
+  {
+   "name": "p_pass_a",
+   "used": true
+  },
+  {
+   "name": "p_pass_b",
+   "used": true
+  },
+  {
+   "name": "g_bed2_00_1",
+   "used": false,
+   "why": "window moved in the GPT image"
+  }
+ ]
+}

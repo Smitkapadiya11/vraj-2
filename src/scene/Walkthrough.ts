@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PhotoProjector } from './PhotoProjector';
+import { gamepad, Btn } from './Gamepad';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { World } from './World';
@@ -9,7 +10,8 @@ import { IS_MOBILE } from './World';
  * First-person walkthrough of the furnished sample flat (type A) — the main "walk inside" experience.
  *  · light baked in Blender Cycles into lightmap atlases (no real-time lights), live floor reflection on desktop
  *  · the real stitched 14th-floor Surat panorama all around
- *  · game controls: WASD/arrows + mouse-look on desktop; twin-zone touch on phones (left joystick, drag to look)
+ *  · game controls: WASD/arrows + mouse-look on desktop; twin-zone touch on phones (left joystick, drag to look);
+ *    Xbox / PlayStation controllers (Gamepad API): analog walk + accelerated look, triggers run/slow, rumble
  *  · grid path-finding (A*) for room jumps / tap-to-walk, so you never get stuck in furniture
  *  · phones: fullscreen + landscape (orientation lock, or a CSS-rotated landscape fallback on iPhone)
  * Blender is z-up metres; three is y-up with three.z = -blender.y.
@@ -82,6 +84,11 @@ export class Walkthrough {
   private real: RealSpot[] = [];
   private proj?: PhotoProjector;
   private lookDir = new THREE.Vector3();
+  private padSeen = false;
+  private lookVel = new THREE.Vector2();   // touch-look momentum (rad/s)
+  private joyF = new THREE.Vector2();      // filtered joystick
+  private joyEdge = 0;                     // seconds the stick has been pushed to the rim (auto-run)
+  private bumpT = 0;
   private realIdx = -1;
   private realPhase: 'off' | 'walk' | 'glide' | 'show' = 'off';
   private realShow = true;   // false: just arrive at the photo pose (room list) and keep walking
@@ -392,7 +399,7 @@ export class Walkthrough {
     this.ready = false;
     this.path = [];
     this.keys.clear();
-    this.joy.set(0, 0);
+    this.joy.set(0, 0); this.joyF.set(0, 0); this.lookVel.set(0, 0);
     this.vel.set(0, 0);
     this.room = undefined;
     if (document.pointerLockElement) document.exitPointerLock?.();
@@ -647,7 +654,41 @@ export class Walkthrough {
     on(window, 'keyup', (e: KeyboardEvent) => this.keys.delete(e.key.toLowerCase()));
     on(window, 'blur', () => this.keys.clear());
 
-    let look: { id: number; x: number; y: number; moved: number; t: number } | null = null;
+    // ---- joystick (fixed pad, or floating wherever the left thumb lands)
+    const joy = this.ui!.querySelector('.joy') as HTMLElement, knob = joy.querySelector('i') as HTMLElement;
+    let jid: number | null = null;
+    let fl: { id: number; cx: number; cy: number } | null = null;
+    const JR = 66;                                      // joystick radius in px
+    const setStick = (x: number, y: number, rad: number) => {
+      const l = Math.hypot(x, y);
+      if (l > 1) { x /= l; y /= l; }
+      this.joy.set(x, y);
+      knob.style.transform = `translate(${x * rad * 0.55}px, ${y * rad * 0.55}px)`;
+    };
+    const flStart = (e: PointerEvent, v: { x: number; y: number }) => {
+      e.preventDefault();
+      this.exitReal(); this.hideList(); this.path = []; this.lookVel.set(0, 0);
+      fl = { id: e.pointerId, cx: v.x, cy: v.y };
+      c.setPointerCapture?.(e.pointerId);
+      joy.style.left = `${v.x - JR}px`; joy.style.top = `${v.y - JR}px`; joy.style.bottom = 'auto';
+      joy.classList.add('on', 'float');
+      setStick(0, 0, JR);
+      navigator.vibrate?.(6);
+    };
+    const flMove = (e: PointerEvent) => {
+      if (!fl) return;
+      const v = this.toView(e.clientX, e.clientY);
+      let dx = v.x - fl.cx, dy = v.y - fl.cy;
+      // drag past the rim and the stick follows the thumb, so you never "run off" it
+      const d = Math.hypot(dx, dy);
+      if (d > JR * 1.35) { const k = (d - JR * 1.35) / d; fl.cx += dx * k; fl.cy += dy * k; dx = v.x - fl.cx; dy = v.y - fl.cy; joy.style.left = `${fl.cx - JR}px`; joy.style.top = `${fl.cy - JR}px`; }
+      setStick(dx / JR, dy / JR, JR);
+    };
+    const flEnd = () => {
+      fl = null; this.joy.set(0, 0); knob.style.transform = '';
+      joy.classList.remove('on', 'float'); joy.style.left = joy.style.top = joy.style.bottom = '';
+    };
+    let look: { id: number; x: number; y: number; moved: number; t: number; lt: number } | null = null;
     // desktop: game mouse-look (pointer lock) — click once, then just move the mouse; Esc frees the cursor
     on(document, 'pointerlockchange', () => {
       this.plock = document.pointerLockElement === c;
@@ -668,49 +709,67 @@ export class Walkthrough {
         this.tapWalk(w / 2, h / 2);
         return;
       }
+      // phones: a thumb anywhere on the lower-left of the screen grabs a floating joystick right where it lands
+      if (IS_MOBILE && e.pointerType === 'touch' && !fl && jid === null) {
+        const v0 = this.toView(e.clientX, e.clientY);
+        const w = this.forced ? innerHeight : innerWidth, h = this.forced ? innerWidth : innerHeight;
+        if (v0.x < w * 0.38 && v0.y > h * 0.32) { flStart(e, v0); return; }
+      }
       if (look) return;
       const v = this.toView(e.clientX, e.clientY);
-      look = { id: e.pointerId, x: v.x, y: v.y, moved: 0, t: performance.now() };
+      this.lookVel.set(0, 0);
+      look = { id: e.pointerId, x: v.x, y: v.y, moved: 0, t: performance.now(), lt: performance.now() };
       c.setPointerCapture?.(e.pointerId);
       this.hideList();
     });
     on(c, 'pointermove', (e: PointerEvent) => {
+      if (fl && e.pointerId === fl.id) { flMove(e); return; }
       if (!look || e.pointerId !== look.id) return;
-      const v = this.toView(e.clientX, e.clientY);
-      const dx = v.x - look.x, dy = v.y - look.y;
-      look.x = v.x; look.y = v.y; look.moved += Math.abs(dx) + Math.abs(dy);
+      // every sample the touchscreen took since the last frame (120 Hz panels), not just the last one: no stepping
+      const evs = (e.getCoalescedEvents?.() ?? []).length ? e.getCoalescedEvents() : [e];
+      let tx = 0, ty = 0;
+      for (const ev of evs) {
+        const v = this.toView(ev.clientX, ev.clientY);
+        tx += v.x - look.x; ty += v.y - look.y; look.x = v.x; look.y = v.y;
+      }
+      look.moved += Math.abs(tx) + Math.abs(ty);
       if (this.realPhase !== 'off' && look.moved > 14) this.exitReal();
       const s = (IS_MOBILE ? 0.0058 : 0.0032) * (this.camera.fov / 60);
-      this.yawT += dx * s;
-      this.pitchT = THREE.MathUtils.clamp(this.pitchT + dy * s, -1.25, 1.25);
+      this.yawT += tx * s;
+      this.pitchT = THREE.MathUtils.clamp(this.pitchT + ty * s, -1.25, 1.25);
+      // track the swipe speed for a little momentum after the finger lifts
+      const now = performance.now(), dtm = Math.max(8, now - look.lt);
+      const k = Math.min(1, dtm / 60);
+      this.lookVel.x += ((tx * s) / (dtm / 1000) - this.lookVel.x) * k;
+      this.lookVel.y += ((ty * s) / (dtm / 1000) - this.lookVel.y) * k;
+      look.lt = now;
       if (look.moved > 8) this.path = [];
     });
     const up = (e: PointerEvent) => {
+      if (fl && e.pointerId === fl.id) { flEnd(); return; }
       if (!look || e.pointerId !== look.id) return;
       const tap = look.moved < 8 && performance.now() - look.t < 350;
       const v = { x: look.x, y: look.y };
+      // glide on only after a real flick (finger still moving when lifted), never after a slow, careful drag
+      const fresh = performance.now() - look.lt < 50;
+      if (!IS_MOBILE || !fresh || tap) this.lookVel.set(0, 0);
+      else { const m = this.lookVel.length(); if (m > 3.2) this.lookVel.multiplyScalar(3.2 / m); }
       look = null;
-      if (tap && (IS_MOBILE || e.detail >= 2)) this.tapWalk(v.x, v.y);
+      if (tap && (IS_MOBILE || e.detail >= 2)) { this.tapWalk(v.x, v.y); navigator.vibrate?.(8); }
     };
     on(c, 'pointerup', up);
     on(c, 'pointercancel', up);
     on(c, 'wheel', (e: WheelEvent) => { this.pitchT = THREE.MathUtils.clamp(this.pitchT - e.deltaY * 0.0015, -1.25, 1.25); }, { passive: true });
     on(document, 'fullscreenchange', () => { if (!document.fullscreenElement) this.locked = false; this.fit(); });
 
-    const joy = this.ui!.querySelector('.joy') as HTMLElement, knob = joy.querySelector('i') as HTMLElement;
-    let jid: number | null = null;
     const jmove = (e: PointerEvent) => {
       if (e.pointerId !== jid) return;
       const rc = joy.getBoundingClientRect();
       const ctr = this.toView(rc.left + rc.width / 2, rc.top + rc.height / 2), v = this.toView(e.clientX, e.clientY);
       const rad = Math.min(rc.width, rc.height) / 2;
-      let x = (v.x - ctr.x) / rad, y = (v.y - ctr.y) / rad;
-      const l = Math.hypot(x, y);
-      if (l > 1) { x /= l; y /= l; }
-      this.joy.set(x, y);
-      knob.style.transform = `translate(${x * rad * 0.55}px, ${y * rad * 0.55}px)`;
+      setStick((v.x - ctr.x) / rad, (v.y - ctr.y) / rad, rad);
     };
-    on(joy, 'pointerdown', (e: PointerEvent) => { e.stopPropagation(); e.preventDefault(); this.exitReal(); jid = e.pointerId; joy.setPointerCapture(e.pointerId); joy.classList.add('on'); this.path = []; this.hideList(); jmove(e); });
+    on(joy, 'pointerdown', (e: PointerEvent) => { e.stopPropagation(); e.preventDefault(); if (fl) return; this.exitReal(); jid = e.pointerId; joy.setPointerCapture(e.pointerId); joy.classList.add('on'); this.path = []; this.hideList(); this.lookVel.set(0, 0); navigator.vibrate?.(6); jmove(e); });
     on(joy, 'pointermove', jmove);
     const jend = (e: PointerEvent) => { if (e.pointerId !== jid) return; jid = null; this.joy.set(0, 0); knob.style.transform = ''; joy.classList.remove('on'); };
     on(joy, 'pointerup', jend);
@@ -740,7 +799,7 @@ export class Walkthrough {
     const src = `${BASE}/real/${s.key}${IS_MOBILE ? '_m' : ''}.webp?v=${__BUILD__}`;
     if (!img.src.endsWith(src)) { img.classList.remove('in'); img.src = src; }
     (this.ui!.querySelector('.w-real-cap b') as HTMLElement).textContent = this.hooks!.label(s.label ?? "");
-    this.keys.clear(); this.joy.set(0, 0); this.vel.set(0, 0);
+    this.keys.clear(); this.joy.set(0, 0); this.joyF.set(0, 0); this.lookVel.set(0, 0); this.vel.set(0, 0);
     const tgt = new THREE.Vector2(s.pos[0], -s.pos[1]);
     const near = tgt.distanceTo(new THREE.Vector2(this.pos.x, this.pos.z)) < 1.2 || s.room === this.room?.id;
     if (!near) {
@@ -822,7 +881,45 @@ export class Walkthrough {
   }
 
   // ================================================================ simulation
+  /** controller buttons; sticks are read in tick(). Returns true if the frame was taken over by a button action. */
+  private padButtons(): boolean {
+    const g = gamepad;
+    if (g.hit(Btn.Menu)) { this.hooks?.onExit(); return true; }
+    if (this.realPhase === 'show' || this.realPhase === 'glide') {
+      if (g.hit(Btn.Left) || g.hit(Btn.LB)) { this.stepReal(-1); g.rumble(0.1, 0.15, 40); }
+      else if (g.hit(Btn.Right) || g.hit(Btn.RB)) { this.stepReal(1); g.rumble(0.1, 0.15, 40); }
+      else if (g.hit(Btn.B) || g.hit(Btn.A) || Math.hypot(g.move.x, g.move.y) > 0.35 || Math.hypot(g.look.x, g.look.y) > 0.5) { this.exitReal(); return false; }
+      return (this.realPhase as string) !== 'off';
+    }
+    if (g.hit(Btn.B)) {
+      const l = this.ui?.querySelector('.w-list') as HTMLElement | null;
+      if (l && !l.hidden) this.hideList(); else this.hooks?.onExit();
+      return true;
+    }
+    if (g.hit(Btn.A) && this.real.length) { this.hideList(); this.startReal(this.nearestSpot()); return true; }
+    if (g.hit(Btn.X)) { this.hideList(); this.place('balcony'); g.rumble(0.2, 0.2, 60); return true; }
+    if (g.hit(Btn.View)) { this.hideList(); this.place('door'); return true; }
+    if (g.hit(Btn.Y)) { (this.ui?.querySelector('#wRooms') as HTMLElement | null)?.click(); return true; }
+    if (g.hit(Btn.LB) || g.hit(Btn.RB)) {
+      const order = this.rooms.filter((r) => this.reachable(r));
+      if (order.length) {
+        const i = Math.max(0, order.findIndex((r) => r.id === this.room?.id));
+        const n = order[(i + (g.hit(Btn.RB) ? 1 : -1) + order.length) % order.length];
+        this.hideList(); this.goRoom(n.id); g.rumble(0.1, 0.2, 50);
+      }
+      return true;
+    }
+    if (g.hit(Btn.Left)) { this.yawT += Math.PI / 4; this.path = []; }
+    if (g.hit(Btn.Right)) { this.yawT -= Math.PI / 4; this.path = []; }
+    return false;
+  }
+
   private tick(dt: number) {
+    const pad = gamepad.poll(dt);
+    if (pad) {
+      if (!this.padSeen) { this.padSeen = true; this.ui?.classList.add('w-pad'); const k = this.ui?.querySelector('.walk-keys'); if (k) { k.innerHTML = this.padHint(); k.classList.remove('fade'); setTimeout(() => k.classList.add('fade'), 9000); } }
+      if (this.padButtons()) { if (this.realPhase === 'glide' || this.realPhase === 'show') { this.realTick(dt); this.drawMini(); } else { this.apply(); this.drawMini(); } return; }
+    }
     if (this.realPhase === 'glide' || this.realPhase === 'show') { this.realTick(dt); this.drawMini(); return; }
     if (this.realPhase === 'walk' && !this.path.length) this.beginGlide();
     const k = this.keys;
@@ -833,16 +930,44 @@ export class Walkthrough {
     if (k.has('a') || k.has('q')) s -= 1;
     if (k.has('arrowleft')) this.yawT += 1.9 * dt;
     if (k.has('arrowright')) this.yawT -= 1.9 * dt;
-    const jl = this.joy.length();
-    if (jl > 0.12) {
-      const m = Math.pow((jl - 0.12) / 0.88, 1.35) / jl;
-      f += -this.joy.y * m; s += this.joy.x * m;
+    // touch joystick: low-pass so a jittery thumb never makes the camera shudder, curve for fine control
+    this.joyF.lerp(this.joy, 1 - Math.exp(-18 * dt));
+    if (this.joy.lengthSq() === 0 && this.joyF.lengthSq() < 1e-4) this.joyF.set(0, 0);
+    const jl = this.joyF.length();
+    if (jl > 0.1) {
+      const m = Math.pow((jl - 0.1) / 0.9, 1.5) / jl;
+      f += -this.joyF.y * m; s += this.joyF.x * m;
+    }
+    // hold the stick at the rim for a moment to break into a jog (like mobile games)
+    this.joyEdge = this.joy.length() > 0.93 ? this.joyEdge + dt : 0;
+    const touchRun = Math.min(1, Math.max(0, (this.joyEdge - 0.6) / 0.5));
+    this.ui?.querySelector('.joy')?.classList.toggle('run', touchRun > 0.5);
+    // touch-look momentum after a flick, decays in ~0.3 s
+    if (this.lookVel.lengthSq() > 1e-4) {
+      this.yawT += this.lookVel.x * dt;
+      this.pitchT = THREE.MathUtils.clamp(this.pitchT + this.lookVel.y * dt, -1.25, 1.25);
+      this.lookVel.multiplyScalar(Math.exp(-9 * dt));
+    } else this.lookVel.set(0, 0);
+    let speed = THREE.MathUtils.lerp(k.has('shift') ? RUN : WALK, RUN * 0.85, touchRun);
+    if (pad) {
+      const g = gamepad;
+      if (Math.hypot(g.move.x, g.move.y) > 0.01) { f += -g.move.y; s += g.move.x; this.path = []; this.hideList(); }
+      if (g.down(Btn.Up)) { f += 1; this.path = []; }
+      if (g.down(Btn.Down)) { f -= 1; this.path = []; }
+      // look: expo-shaped stick, turn rate ramps up over ~0.6 s of holding so small nudges stay precise
+      const ramp = 0.55 + 0.45 * Math.min(1, g.lookHeld / 0.6);
+      if (g.look.x || g.look.y) {
+        this.yawT -= g.look.x * 2.7 * ramp * dt;
+        this.pitchT = THREE.MathUtils.clamp(this.pitchT - g.look.y * 1.7 * ramp * dt, -1.25, 1.25);
+        if (Math.abs(g.look.x) > 0.05) this.path = [];
+      }
+      speed = THREE.MathUtils.lerp(speed, RUN, g.run) * (1 - 0.55 * g.slow);
     }
     const want = new THREE.Vector2();
     const mag = Math.min(1, Math.hypot(f, s));
     if (mag > 0.01) {
       const a = Math.atan2(s, f);
-      want.set(-Math.sin(this.yaw - a), -Math.cos(this.yaw - a)).multiplyScalar((k.has('shift') ? RUN : WALK) * mag);
+      want.set(-Math.sin(this.yaw - a), -Math.cos(this.yaw - a)).multiplyScalar(speed * mag);
     } else if (this.path.length) {
       const p = this.path[0];
       const dx = p.x - this.pos.x, dz = p.y - this.pos.z, d = Math.hypot(dx, dz);
@@ -859,7 +984,11 @@ export class Walkthrough {
     const acc = want.lengthSq() > this.vel.lengthSq() ? 9 : 7;
     this.vel.lerp(want, 1 - Math.exp(-acc * dt));
     if (this.vel.lengthSq() > 1e-6) {
+      const ox = this.pos.x, oz = this.pos.z;
       this.move(this.vel.x * dt, this.vel.y * dt);
+      // controller: a soft thud when you walk into a wall or furniture
+      this.bumpT = Math.max(0, this.bumpT - dt);
+      if (pad && mag > 0.3 && this.vel.length() > 0.6 && Math.hypot(this.pos.x - ox, this.pos.z - oz) < this.vel.length() * dt * 0.35 && !this.bumpT) { gamepad.rumble(0.25, 0.1, 70); this.bumpT = 0.8; }
       this.bob += dt * 8.5 * Math.min(1, this.vel.length() / WALK);
     }
     this.unstick();
@@ -870,6 +999,10 @@ export class Walkthrough {
     this.apply();
     this.drawMini();
     this.adapt(dt);
+  }
+
+  private padHint() {
+    return '🎮 <b>Left stick</b> walk · <b>Right stick</b> look · <b>RT</b> run · <b>LT</b> slow · <b>LB/RB</b> rooms · <b>Ⓐ</b> photo view · <b>Ⓧ</b> balcony · <b>Ⓨ</b> room list · <b>Ⓑ</b> back';
   }
 
   private unwrap(target: number) { const d = Math.atan2(Math.sin(target - this.yawT), Math.cos(target - this.yawT)); return this.yawT + d; }
