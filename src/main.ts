@@ -69,31 +69,8 @@ photoWalk.hooks = {
 const realView = new RealView(world);
 // photoreal orbit (pre-rendered Cycles frames); falls back to live 3D when the renders aren't deployed
 const orbit = new PhotoOrbit(document.body);
-let photoPref = true;      // photoreal drone orbit is the default view whenever its photos are deployed
-orbit.load(`./pr/manifest.json?v=${__BUILD__}`).then(() => { syncPhoto(); renderDock(); }).catch(() => { /* not deployed: live 3D only */ });
+let photoPref = false;
 orbit.statusOf = (id) => UNIT_BY_ID.get(id)?.status ?? 'available';
-// smooth 360: drag = the live 3D spins on the exact camera ring the drone photos were taken from; rest = the photo
-let liveCam: { fov: number } | null = null;
-orbit.onLive = (on) => {
-  if (on) { if (!liveCam) liveCam = { fov: world.camera.fov }; world.paused = false; world.controls.enabled = false; document.body.classList.add('photo-live'); return; }
-  if (liveCam) { world.camera.fov = liveCam.fov; world.camera.clearViewOffset(); world.resize(); liveCam = null; }
-  world.controls.enabled = true; document.body.classList.remove('photo-live');
-  if (orbit.active) world.paused = true;
-};
-orbit.live = (pos) => {
-  const g = orbit.ring; if (!g) return;
-  const a = g.a0 + (2 * Math.PI * pos) / orbit.frames;
-  const c = world.camera;
-  c.position.set(g.target[0] + g.radius * Math.cos(a), g.height, g.target[2] + g.radius * Math.sin(a));
-  world.controls.target.set(g.target[0], g.target[1], g.target[2]);
-  c.lookAt(g.target[0], g.target[1], g.target[2]);
-  // the photos are the 16:9 centre of a 16:10 frame rendered with a 38 deg vertical lens: match the on-screen photo
-  const vf = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(g.fov) / 2) * (1.6 / g.aspect));
-  const r = orbit.frameRect();
-  c.fov = THREE.MathUtils.radToDeg(vf); c.aspect = r.w / r.h;
-  c.setViewOffset(r.w, r.h, -r.x, -r.y, r.W, r.H);
-  c.updateProjectionMatrix();
-};
 
 orbit.onPick = (id) => {
   if (id) { selectUnit(id); return; }
@@ -206,17 +183,13 @@ function renderDock() {
   const d = $('#dock');
   d.innerHTML = `<button class="fab" id="dayNight" title="${t('dayNight')}" aria-label="${t('dayNight')}">${icon(world.night > 0.5 ? 'sun' : 'moon')}</button>
     <button class="fab" id="resetCam" title="${t('reset')}" aria-label="${t('reset')}">${icon('reset')}</button>
-    <button class="fab" id="helpBtn" title="${t('howTo')}" aria-label="${t('howTo')}">${icon('help')}</button>
-    ${orbit.ready ? `<button class="fab fab-real${photoPref ? ' on' : ''}" id="realBtn" title="Photoreal / 3D" aria-label="Switch photoreal or 3D view">${photoPref ? '3D' : 'Real'}</button>` : ''}`;
-  const rb = document.getElementById('realBtn');
-  if (rb) rb.onclick = () => { photoPref = !photoPref; syncPhoto(); renderDock(); };
+    <button class="fab" id="helpBtn" title="${t('howTo')}" aria-label="${t('howTo')}">${icon('help')}</button>`;
   if (photoActive()) {
     const ic: Record<PhotoKind, string> = { day: 'sun', sunset: 'sun', night: 'moon' };
     $('#dayNight').innerHTML = icon(ic[orbit.kind]) + (orbit.kind === 'sunset' ? '<i class="sunsetdot"></i>' : '');
     $('#dayNight').onclick = () => {
-      const order: PhotoKind[] = (['day', 'sunset', 'night'] as PhotoKind[]).filter((k) => orbit.kinds.includes(k));
-      if (order.length > 1) orbit.setKind(order[(order.indexOf(orbit.kind) + 1) % order.length]);
-      else { photoPref = false; syncPhoto(); renderDock(); $('#dayNight').click(); }   // only day photos: night = live 3D
+      const order: PhotoKind[] = ['day', 'sunset', 'night'];
+      orbit.setKind(order[(order.indexOf(orbit.kind) + 1) % 3]);
       renderDock();
     };
     $('#resetCam').onclick = () => { stopTour(); goCampus(); orbit.spinTo(0); };
@@ -1206,4 +1179,4 @@ initSales({
 });
 void sales;
 world.renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); toast('Graphics paused — tap to reload'); setTimeout(() => location.reload(), 1500); });
-(window as unknown as { vp: unknown }).vp = { walk, openWalk, world, campus, ground, context, trees, S, droneTour, stopTour, selectUnit, openBalconyView, openInterior, showGuide, goCampus, setHour, selectTower, selectFloor, photoWalk, UNITS, SITE, toV, THREE, orbit };
+(window as unknown as { vp: unknown }).vp = { walk, openWalk, world, campus, ground, context, trees, S, droneTour, stopTour, selectUnit, openBalconyView, openInterior, showGuide, goCampus, setHour, selectTower, selectFloor, photoWalk };
