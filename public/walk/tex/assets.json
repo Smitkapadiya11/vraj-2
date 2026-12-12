@@ -1,0 +1,74 @@
+{
+ "coffee_table_round_01": {
+  "map": "coffee_table_round_01_map.webp",
+  "orm": "coffee_table_round_01_orm.webp",
+  "normalMap": "coffee_table_round_01_normalMap.webp",
+  "ormChannel": "G",
+  "roughness": 0.5,
+  "alphaTest": false
+ },
+ "modern_coffee_table_02_base": {
+  "map": "modern_coffee_table_02_base_map.webp",
+  "orm": "modern_coffee_table_02_base_orm.webp",
+  "normalMap": "modern_coffee_table_02_base_normalMap.webp",
+  "ormChannel": "R",
+  "roughness": 0.5,
+  "alphaTest": false
+ },
+ "modern_coffee_table_02_wood": {
+  "map": "modern_coffee_table_02_wood_map.webp",
+  "orm": "modern_coffee_table_02_wood_orm.webp",
+  "normalMap": "modern_coffee_table_02_wood_normalMap.webp",
+  "ormChannel": "R",
+  "roughness": 0.5,
+  "alphaTest": false
+ },
+ "potted_plant_01_leaves": {
+  "map": "potted_plant_01_leaves_map.webp",
+  "orm": "potted_plant_01_leaves_orm.webp",
+  "normalMap": "potted_plant_01_leaves_normalMap.webp",
+  "ormChannel": "R",
+  "roughness": 0.5,
+  "alphaTest": true
+ },
+ "potted_plant_01_pot": {
+  "map": "potted_plant_01_pot_map.webp",
+  "orm": "potted_plant_01_pot_orm.webp",
+  "normalMap": "potted_plant_01_pot_normalMap.webp",
+  "ormChannel": "R",
+  "roughness": 0.5,
+  "alphaTest": false
+ },
+ "sofa_02": {
+  "map": "sofa_02_map.webp",
+  "orm": "sofa_02_orm.webp",
+  "normalMap": "sofa_02_normalMap.webp",
+  "ormChannel": "G",
+  "roughness": 0.5,
+  "alphaTest": false
+ },
+ "sofa_03": {
+  "map": "sofa_03_map.webp",
+  "orm": "sofa_03_orm.webp",
+  "normalMap": "sofa_03_normalMap.webp",
+  "ormChannel": "R",
+  "roughness": 0.5,
+  "alphaTest": false
+ },
+ "sofa_03_fringe": {
+  "map": "sofa_03_fringe_map.webp",
+  "orm": "sofa_03_fringe_orm.webp",
+  "normalMap": "sofa_03_fringe_normalMap.webp",
+  "ormChannel": "R",
+  "roughness": 0.5,
+  "alphaTest": false
+ },
+ "throw_pillows_01": {
+  "map": "throw_pillows_01_map.webp",
+  "orm": "throw_pillows_01_orm.webp",
+  "normalMap": "throw_pillows_01_normalMap.webp",
+  "ormChannel": "R",
+  "roughness": 0.5,
+  "alphaTest": false
+ }
+}

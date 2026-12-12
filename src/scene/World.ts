@@ -35,7 +35,7 @@ export class World {
   private tickers: ((dt: number, t: number) => void)[] = [];
   private clock = new THREE.Clock();
   quality: 'high' | 'balanced' = IS_MOBILE ? 'balanced' : 'high';
-  overrideScene?: { scene: THREE.Scene; camera: THREE.Camera };
+  overrideScene?: { scene: THREE.Scene; camera: THREE.Camera; toneMapping?: THREE.ToneMapping; exposure?: number };
   private fpsAcc = 0; private fpsN = 0; private dprScale = 1;
   onSunChange: (() => void)[] = [];
 
@@ -67,7 +67,7 @@ export class World {
     // sky + sun
     this.sky.scale.setScalar(8000);
     const u = this.sky.material.uniforms;
-    u.turbidity.value = 6.5; u.rayleigh.value = 1.6; u.mieCoefficient.value = 0.004; u.mieDirectionalG.value = 0.82;
+    u.turbidity.value = 7.5; u.rayleigh.value = 1.4; u.mieCoefficient.value = 0.0055; u.mieDirectionalG.value = 0.84;
     this.scene.add(this.sky);
     this.skyScene.add(new Sky());
     (this.skyScene.children[0] as Sky).scale.setScalar(1000);
@@ -83,7 +83,8 @@ export class World {
     this.sun.shadow.normalBias = 0.035;
     this.sun.shadow.radius = 3;
     this.scene.add(this.sun, this.sun.target, this.hemi);
-    this.scene.fog = new THREE.Fog(0xdfe6ee, 600, 4200);
+    // aerial perspective: exponential-squared haze (clear up close, Surat's humid horizon far away)
+    this.scene.fog = new THREE.FogExp2(0xdfe6ee, 0.0004);
 
     // post
     this.composer = new EffectComposer(this.renderer);
@@ -147,8 +148,11 @@ export class World {
     this.hemi.color.setRGB(0.93 - 0.68 * this.night, 0.95 - 0.67 * this.night, 1.0 - 0.55 * this.night);
     this.hemi.groundColor.setRGB(0.62 * day + 0.05, 0.53 * day + 0.04, 0.42 * day + 0.06);
     this.renderer.toneMappingExposure = (this.renderer.toneMapping === THREE.NeutralToneMapping ? 0.88 : 0.84) + 0.5 * this.night;
-    const fog = this.scene.fog as THREE.Fog;
-    fog.color.setRGB(0.86 * day + 0.04, 0.89 * day + 0.06, 0.93 * day + 0.12);
+    const fog = this.scene.fog as THREE.FogExp2;
+    // haze takes the sky's horizon tint: pale blue-grey at noon, warm gold near sunrise/sunset, deep blue at night
+    fog.color.setRGB(0.86 * day + 0.04, 0.89 * day + 0.06, 0.93 * day + 0.12)
+      .lerp(new THREE.Color(0.98, 0.78, 0.58), 0.45 * warm * day);
+    fog.density = 0.0004 + 0.00012 * warm * day;
     this.scene.background = null;
     this.sky.visible = true;
     if (this.night > 0.85) {
@@ -179,7 +183,7 @@ export class World {
         this.envRT = this.pmrem.fromScene(this.skyScene, 0.02);
       }
       this.scene.environment = this.envRT.texture;
-      this.scene.environmentIntensity = 0.13 * (1 - this.night) + 0.04; // sky PMREM is bright: keep sun:sky ≈ 4:1 for crisp form
+      this.scene.environmentIntensity = 0.16 * (1 - this.night) + 0.04; // sky PMREM is bright: keep sun:sky ≈ 4:1 for crisp form
     });
   }
 
@@ -218,7 +222,11 @@ export class World {
     if (this.controls.enabled) this.controls.update();
     this.tickers.forEach((f) => f(dt, t));
     if (this.overrideScene) {
-      this.renderer.render(this.overrideScene.scene, this.overrideScene.camera);
+      const o = this.overrideScene, tm = this.renderer.toneMapping, ex = this.renderer.toneMappingExposure;
+      if (o.toneMapping !== undefined) this.renderer.toneMapping = o.toneMapping;
+      if (o.exposure !== undefined) this.renderer.toneMappingExposure = o.exposure;
+      this.renderer.render(o.scene, o.camera);
+      this.renderer.toneMapping = tm; this.renderer.toneMappingExposure = ex;
     } else {
       // shadow frustum: anchored on the campus, sliding only a little toward far-away targets
       const tg = this.controls.target;

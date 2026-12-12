@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { PhotoProjector } from './PhotoProjector';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { World } from './World';
@@ -45,6 +44,8 @@ async function retry<T>(f: (bust: string) => Promise<T>, n = 4, stallMs = 45000)
 }
 
 type RealSpot = import('./PhotoProjector').RealSpot;
+type MatSpec = { map?: string; normalMap?: string; roughnessMap?: string; normalScale?: number; tile?: number; color?: string; roughness?: number; metal?: number; emissive?: string; emissiveIntensity?: number; reflect?: boolean };
+type AssetSpec = { map?: string; normalMap?: string; orm?: string; roughness?: number; alphaTest?: boolean };
 
 export class Walkthrough {
   scene = new THREE.Scene();
@@ -80,7 +81,7 @@ export class Walkthrough {
   private plock = false;   // desktop pointer-lock mouse-look
   // ---- photoreal mode: AI-photographed views shot from exact walkthrough camera poses
   private real: RealSpot[] = [];
-  private proj?: PhotoProjector;
+  private proj?: { update: (...a: unknown[]) => void };
   private lookDir = new THREE.Vector3();
   private realIdx = -1;
   private realPhase: 'off' | 'walk' | 'glide' | 'show' = 'off';
@@ -111,63 +112,121 @@ export class Walkthrough {
       const gltf = await retry((b) => loader.loadAsync(`${BASE}/walk.glb${v}${b}`, (e) => e.total && onProgress?.(0.2 * e.loaded / e.total)));
       const tl = new THREE.TextureLoader();
       const suffix = IS_MOBILE ? '_m' : '';
-      const names = new Set<string>();
-      gltf.scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m?.name?.startsWith('lm_')) names.add(m.name); });
-      const maps = new Map<string, THREE.Texture>();
-      let done = 0;
+      const getJson = <T,>(u: string) => retry((bs) => fetch(`${BASE}/${u}${v}${bs}`).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json(); })) as Promise<T>;
+      const [mats, assets, lmInfo] = await Promise.all([
+        getJson<Record<string, MatSpec>>('tex/materials.json'),
+        getJson<Record<string, AssetSpec>>('tex/assets.json'),
+        getJson<{ scale: number; atlases: number }>('lm.json'),
+      ]);
       const aniso = Math.min(IS_MOBILE ? 4 : 8, this.world.renderer.capabilities.getMaxAnisotropy());
-      await Promise.all([...names].map(async (n) => {
-        const t = await retry((b) => tl.loadAsync(`${BASE}/${n}${suffix}.webp${v}${b}`));
-        t.colorSpace = THREE.SRGBColorSpace;
-        t.flipY = false;
-        t.anisotropy = aniso;
-        maps.set(n, t);
-        onProgress?.(0.2 + 0.7 * (++done / names.size));
-      }));
+      // ---- every texture this flat needs, fetched once
+      const files = new Set<string>();
+      for (const m of Object.values(mats)) [m.map, m.normalMap, m.roughnessMap].forEach((f) => f && files.add(f));
+      for (const m of Object.values(assets)) [m.map, m.normalMap, m.orm].forEach((f) => f && files.add(f));
+      const lmNames = Array.from({ length: lmInfo.atlases }, (_, i) => `lm_${i}`);
+      const total = files.size + lmNames.length;
+      let done = 0;
+      const tick = () => onProgress?.(0.2 + 0.75 * (++done / total));
+      const tex = new Map<string, THREE.Texture>();
+      await Promise.all([
+        ...[...files].map(async (f) => {
+          const t = await retry((bs) => tl.loadAsync(`${BASE}/tex/${f}${v}${bs}`));
+          t.flipY = false; t.anisotropy = aniso; t.wrapS = t.wrapT = THREE.RepeatWrapping;
+          tex.set(f, t); tick();
+        }),
+        ...lmNames.map(async (n) => {
+          const t = await retry((bs) => tl.loadAsync(`${BASE}/${n}${suffix}.webp${v}${bs}`));
+          t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.channel = 1;   // TEXCOORD_1 = lightmap UVs
+          tex.set(n, t); tick();
+        }),
+      ]);
+      const colourTex = (f?: string, tile = 1) => {
+        if (!f) return null;
+        const t = tex.get(f)!.clone(); t.colorSpace = THREE.SRGBColorSpace; t.repeat.set(1 / tile, 1 / tile); t.needsUpdate = true; return t;
+      };
+      const dataTex = (f?: string, tile = 1) => {
+        if (!f) return null;
+        const t = tex.get(f)!.clone(); t.colorSpace = THREE.NoColorSpace; t.repeat.set(1 / tile, 1 / tile); t.needsUpdate = true; return t;
+      };
+      // Cycles baked *radiance at albedo 1* (diffuse direct+indirect): three divides irradiance by pi in its Lambert BRDF
+      const lmIntensity = lmInfo.scale * Math.PI;
+      const cache = new Map<string, THREE.Material>();
+      const make = (name: string, lm?: string): THREE.Material => {
+        const key = `${name}|${lm ?? ''}`;
+        const hit = cache.get(key); if (hit) return hit;
+        let m: THREE.MeshStandardMaterial;
+        const spec = mats[name], asset = assets[name];
+        if (spec) {
+          const tile = spec.tile ?? 1;
+          m = new THREE.MeshStandardMaterial({
+            color: spec.map ? 0xffffff : new THREE.Color(spec.color ?? '#cccccc'),
+            map: colourTex(spec.map, tile), normalMap: dataTex(spec.normalMap, tile), roughnessMap: dataTex(spec.roughnessMap, tile),
+            roughness: spec.roughness ?? 0.6, metalness: spec.metal ?? 0,
+            emissive: spec.emissive ? new THREE.Color(spec.emissive) : new THREE.Color(0), emissiveIntensity: spec.emissiveIntensity ?? 0,
+          });
+          if (spec.normalMap) m.normalScale.setScalar(spec.normalScale ?? 1);
+        } else if (asset) {
+          m = new THREE.MeshStandardMaterial({ map: colourTex(asset.map), normalMap: dataTex(asset.normalMap), roughness: asset.roughness ?? 0.6, metalness: 0 });
+          if (asset.orm) {
+            // Poly Haven rough map is greyscale (any channel) -> three reads G; a packed metal-rough reads G too
+            m.roughnessMap = dataTex(asset.orm); m.roughness = 1;
+          }
+          if (asset.alphaTest) { m.alphaTest = 0.5; m.side = THREE.DoubleSide; }
+        } else {
+          m = new THREE.MeshStandardMaterial({ color: 0xd8d4cc, roughness: 0.7 });
+        }
+        if (lm) { m.lightMap = tex.get(lm)!; m.lightMapIntensity = lmIntensity; }
+        m.envMapIntensity = spec?.reflect ? 1.0 : 0.85;
+        // reflections only from the probe: the lightmap already holds all diffuse light, so drop the env's diffuse term
+        m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('iblIrradiance += getIBLIrradiance( geometryNormal );', ''); };
+        m.customProgramCacheKey = () => 'walk-pbr';
+        m.name = name;
+        cache.set(key, m);
+        return m;
+      };
       const lmMeshes: THREE.Mesh[] = [];
       gltf.scene.traverse((o) => {
         const mesh = o as THREE.Mesh;
         if (!mesh.isMesh) return;
-        const name = (mesh.material as THREE.Material).name;
-        if (name.startsWith('lm_')) { mesh.material = new THREE.MeshBasicMaterial({ map: maps.get(name), toneMapped: false }); lmMeshes.push(mesh); }
-        else if (name.startsWith('glass')) { mesh.material = new THREE.MeshBasicMaterial({ color: 0xd9e6ec, transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }); mesh.renderOrder = 3; }
-        else if (name.startsWith('sheer')) { mesh.material = new THREE.MeshBasicMaterial({ color: 0xf6f3ee, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }); mesh.renderOrder = 2; }
+        let p: THREE.Object3D | null = mesh, lm: string | undefined;
+        while (p) { if (/^lm_\d+$/.test(p.name)) { lm = p.name; break; } p = p.parent; }
+        const name = ((mesh.material as THREE.Material).name || '').replace(/\.\d+$/, '');
+        const old = mesh.material as THREE.Material;
+        if (name.startsWith('glass')) { mesh.material = new THREE.MeshPhysicalMaterial({ color: 0xeef4f6, roughness: 0.04, metalness: 0, transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.2 }); mesh.renderOrder = 3; }
+        else if (name.startsWith('sheer')) { mesh.material = new THREE.MeshBasicMaterial({ color: 0xf6f3ee, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide }); mesh.renderOrder = 2; }
+        else { mesh.material = make(name, lm && mesh.geometry.getAttribute('uv1') ? lm : undefined); lmMeshes.push(mesh); }
+        old.dispose();
         mesh.matrixAutoUpdate = false;
         mesh.updateMatrix();
       });
       this.scene.add(gltf.scene);
       gltf.scene.updateMatrixWorld(true);
-
-      // photoreal: project photographs back onto the flat (falls back to the lightmaps where no photo sees).
-      // walk/hd = geometry-locked photos (blend everywhere); otherwise the loose AI photos (one, at its own spot).
-      this.real = await realP;
-      const hd = await fetch(`${BASE}/hd/index.json${v}`).then((r) => (r.ok ? r.json() : null)).then((j) => (j?.spots ?? null) as RealSpot[] | null).catch(() => null);
-      const spots = hd?.length ? hd : this.real;
-      if (spots.length) {
-        const pj = new PhotoProjector(this.world.renderer);
-        pj.setSpots(spots, !!hd?.length);
-        pj.bakeDepth(lmMeshes);
-        const d = this.data;
-        const start = new THREE.Vector3(d.spawn[0], EYE, -d.spawn[1]);
-        await pj.loadImages(hd?.length ? `${BASE}/hd` : `${BASE}/real`, hd?.length ? (IS_MOBILE ? '_m' : '') : (IS_MOBILE ? '_m' : '_p'), v, tl, aniso,
-          hd?.length ? pj.nearest(start, undefined, 6) : []);
-        for (const m of lmMeshes) {
-          const old = m.material as THREE.MeshBasicMaterial;
-          m.material = pj.material(old.map!);
-          old.dispose();
-        }
-        this.proj = pj;
-      }
+      this.real = await realP;     // photoreal stills stay available behind the Photo button (overlay only, never projected)
 
       const view = await retry((b) => tl.loadAsync(`${BASE}/view${suffix}.jpg${v}${b}`));
       view.colorSpace = THREE.SRGBColorSpace;
       view.mapping = THREE.EquirectangularReflectionMapping;
       this.scene.background = view;
       this.scene.backgroundRotation.set(0, -Math.PI / 2, 0);
+      this.captureProbe();
       if (!IS_MOBILE) this.addReflection();
       onProgress?.(1);
     })();
     return this.loaded;
+  }
+
+  /** one-time reflection probe from the middle of the living room (lit by the baked lightmaps + the real Surat view) */
+  private captureProbe() {
+    const r = this.world.renderer;
+    const liv = this.rooms.find((x) => x.id === 'living') ?? this.rooms[0];
+    const rt = new THREE.WebGLCubeRenderTarget(IS_MOBILE ? 128 : 256, { type: THREE.HalfFloatType });
+    const cam = new THREE.CubeCamera(0.05, 200, rt);
+    cam.position.set((liv.rect[0] + liv.rect[1]) / 2, 1.3, -(liv.rect[2] + liv.rect[3]) / 2);
+    this.scene.add(cam);
+    cam.update(r, this.scene);
+    const pm = new THREE.PMREMGenerator(r);
+    this.scene.environment = pm.fromCubemap(rt.texture).texture;
+    pm.dispose(); rt.dispose(); this.scene.remove(cam);
   }
 
   private addReflection() {
@@ -365,7 +424,7 @@ export class Walkthrough {
     this.active = true;
     document.body.classList.add('walking');
     this.world.controls.enabled = false;
-    this.world.overrideScene = { scene: this.scene, camera: this.camera };
+    this.world.overrideScene = { scene: this.scene, camera: this.camera, toneMapping: THREE.AgXToneMapping, exposure: 1.55 };
     this.world.overrideResize = () => this.fit();
     this.dprMax = Math.min(devicePixelRatio, IS_MOBILE ? 1.5 : 1.75);
     this.dpr = this.dprMax;
@@ -458,9 +517,6 @@ export class Walkthrough {
 
   /** Walk (path-finding) to a good open spot in a room and face across it. */
   goRoom(id: string) {
-    // rooms with a photoreal spot: walk to it and settle into its exact framing — the most photographic view of the room
-    const si = this.real.findIndex((s) => s.room === id);
-    if (si >= 0) { this.startReal(si, false); return; }
     const r = this.rooms.find((x) => x.id === id);
     if (!r || !this.clear) return;
     const a = this.cellOf(r.rect[0] + 0.15, -r.rect[3] + 0.15), b = this.cellOf(r.rect[1] - 0.15, -r.rect[2] - 0.15);

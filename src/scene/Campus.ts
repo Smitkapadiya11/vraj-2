@@ -7,17 +7,17 @@ import BALCONIES from '../data/balconies.json';
 import { sunPosition, istDate } from './sun';
 import { makePalmGeometry, makeCrownGeometry, palmMaterial, crownMaterial } from './Foliage';
 
-// Clean vector-drawn material maps (public/tex, built by scripts/make_textures.py — no photo pixels).
-// m = metres per tile (UVs are world metres, see blender/bcommon.world_uv); n = has a normal map.
-// Albedo lives in the map, so material colour is reset to white; palette documented in make_textures.py.
-type TexDef = { f: string; m: number; n?: number; rough: number; metal?: number };
+// CC0 PBR material maps (public/tex, Poly Haven scans recoloured to the site palette by scripts/ext_textures.py).
+// m = metres per tile (UVs are world metres, see blender/bcommon.world_uv); n = normal strength; r = has roughness map.
+// Albedo lives in the map, so material colour is reset to white.
+type TexDef = { f: string; m: number; n?: number; r?: boolean; rough: number; metal?: number };
 const TEX: Record<string, TexDef> = {
-  plaster: { f: 'white', m: 4, rough: 0.9 }, white: { f: 'white', m: 4, rough: 0.88 }, wallw: { f: 'white', m: 4, rough: 0.9 },
-  charcoal: { f: 'charcoal', m: 2, n: 0.55, rough: 0.92 }, lightgrey: { f: 'lightgrey', m: 4, rough: 0.9 },
-  wood: { f: 'wood', m: 1.2, n: 0.6, rough: 0.55 }, rust: { f: 'wood', m: 1.2, n: 0.6, rough: 0.55 },
-  stone: { f: 'stone', m: 2.4, n: 0.8, rough: 0.42 }, bronze: { f: 'bronze', m: 1.5, n: 0.7, rough: 0.38, metal: 0.75 },
-  paver: { f: 'paver', m: 2.4, n: 0.7, rough: 0.85 }, footpath: { f: 'paver', m: 1.8, n: 0.7, rough: 0.85 },
-  lawn: { f: 'lawn', m: 4, rough: 1 }, asphalt: { f: 'asphalt', m: 6, rough: 0.92 },
+  plaster: { f: 'white', m: 3, n: 0.35, r: true, rough: 1 }, white: { f: 'white', m: 3, n: 0.35, r: true, rough: 1 }, wallw: { f: 'white', m: 3, n: 0.35, r: true, rough: 1 },
+  charcoal: { f: 'charcoal', m: 2, n: 0.7, r: true, rough: 1 }, lightgrey: { f: 'lightgrey', m: 3, n: 0.35, r: true, rough: 1 },
+  wood: { f: 'wood', m: 1.6, n: 0.6, r: true, rough: 1 }, rust: { f: 'wood', m: 1.6, n: 0.6, r: true, rough: 1 },
+  stone: { f: 'stone', m: 2.4, n: 0.6, r: true, rough: 1 }, bronze: { f: 'bronze', m: 1.5, n: 0.5, r: true, rough: 1, metal: 0.8 },
+  paver: { f: 'paver', m: 2.4, n: 0.8, r: true, rough: 1 }, footpath: { f: 'paver', m: 1.8, n: 0.8, r: true, rough: 1 },
+  lawn: { f: 'lawn', m: 3, n: 0.6, r: true, rough: 1 }, asphalt: { f: 'asphalt', m: 5, n: 0.7, r: true, rough: 1 },
 };
 // plain (untextured) finishes, tuned to the real site photos
 const FLAT: Record<string, { c: string; rough: number; metal?: number }> = {
@@ -98,6 +98,7 @@ export class Campus {
       const anis = Math.min(8, this.world.renderer.capabilities.getMaxAnisotropy());
       m.map = tex(tx.f, tx.m, anis);
       if (tx.n) { m.normalMap = tex(tx.f + '_n', tx.m, anis, false); m.normalScale.set(tx.n, tx.n); }
+      if (tx.r) m.roughnessMap = tex(tx.f + '_r', tx.m, anis, false);
       m.color.set(0xffffff);
       m.roughness = tx.rough; m.metalness = tx.metal ?? 0;
       m.needsUpdate = true;

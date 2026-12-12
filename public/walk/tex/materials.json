@@ -1,0 +1,330 @@
+{
+ "tile": {
+  "map": "tile_c.webp",
+  "normalMap": "tile_n.webp",
+  "normalScale": 0.6,
+  "roughnessMap": "tile_r.webp",
+  "roughness": 1.0,
+  "metal": 0.0,
+  "tile": 1.2,
+  "reflect": true
+ },
+ "tile_b": {
+  "map": "tile_b_c.webp",
+  "tile": 0.6,
+  "metal": 0.0,
+  "normalMap": "tile_b_n.webp",
+  "normalScale": 1.0,
+  "roughnessMap": "tile_b_r.webp",
+  "roughness": 1.0
+ },
+ "wetfloor": {
+  "map": "wetfloor_c.webp",
+  "tile": 0.6,
+  "metal": 0.0,
+  "normalMap": "wetfloor_n.webp",
+  "normalScale": 1.0,
+  "roughnessMap": "wetfloor_r.webp",
+  "roughness": 1.0
+ },
+ "wall": {
+  "map": "wall_c.webp",
+  "tile": 2.4,
+  "metal": 0.0,
+  "normalMap": "wall_n.webp",
+  "normalScale": 0.35,
+  "roughnessMap": "wall_r.webp",
+  "roughness": 1.0
+ },
+ "w_gypsum": {
+  "map": "w_gypsum_c.webp",
+  "tile": 2.4,
+  "metal": 0.0,
+  "normalMap": "w_gypsum_n.webp",
+  "normalScale": 0.3,
+  "roughnessMap": "w_gypsum_r.webp",
+  "roughness": 1.0
+ },
+ "wallcap": {
+  "map": "wallcap_c.webp",
+  "tile": 2.4,
+  "metal": 0.0,
+  "normalMap": "wallcap_n.webp",
+  "normalScale": 0.35,
+  "roughnessMap": "wallcap_r.webp",
+  "roughness": 1.0
+ },
+ "laminate": {
+  "map": "laminate_c.webp",
+  "tile": 1.6,
+  "metal": 0.0,
+  "normalMap": "laminate_n.webp",
+  "normalScale": 1.0,
+  "roughnessMap": "laminate_r.webp",
+  "roughness": 1.0
+ },
+ "oak": {
+  "map": "oak_c.webp",
+  "tile": 1.2,
+  "metal": 0.0,
+  "normalMap": "oak_n.webp",
+  "normalScale": 0.5,
+  "roughnessMap": "oak_r.webp",
+  "roughness": 1.0
+ },
+ "w_doorleaf": {
+  "map": "w_doorleaf_c.webp",
+  "tile": 1.2,
+  "metal": 0.0,
+  "normalMap": "w_doorleaf_n.webp",
+  "normalScale": 0.4,
+  "roughnessMap": "w_doorleaf_r.webp",
+  "roughness": 1.0
+ },
+ "walnut": {
+  "map": "walnut_c.webp",
+  "tile": 1.2,
+  "metal": 0.0,
+  "roughness": 0.42
+ },
+ "w_maindoor": {
+  "map": "w_maindoor_c.webp",
+  "tile": 1.2,
+  "metal": 0.0,
+  "roughness": 0.35
+ },
+ "deck": {
+  "map": "deck_c.webp",
+  "tile": 1.0,
+  "metal": 0.0,
+  "normalMap": "deck_n.webp",
+  "normalScale": 0.6,
+  "roughnessMap": "deck_r.webp",
+  "roughness": 1.0
+ },
+ "granite": {
+  "map": "granite_c.webp",
+  "tile": 1.0,
+  "metal": 0.0,
+  "normalMap": "granite_n.webp",
+  "normalScale": 1.0,
+  "roughness": 0.18
+ },
+ "linen": {
+  "map": "linen_c.webp",
+  "tile": 0.5,
+  "metal": 0.0,
+  "normalMap": "linen_n.webp",
+  "normalScale": 1.0,
+  "roughness": 0.95
+ },
+ "duvet": {
+  "map": "duvet_c.webp",
+  "tile": 0.5,
+  "metal": 0.0,
+  "normalMap": "duvet_n.webp",
+  "normalScale": 1.0,
+  "roughness": 0.95
+ },
+ "beigefab": {
+  "map": "beigefab_c.webp",
+  "tile": 0.5,
+  "metal": 0.0,
+  "normalMap": "beigefab_n.webp",
+  "normalScale": 1.0,
+  "roughness": 0.95
+ },
+ "w_drape": {
+  "map": "w_drape_c.webp",
+  "tile": 0.6,
+  "metal": 0.0,
+  "normalMap": "w_drape_n.webp",
+  "normalScale": 1.0,
+  "roughness": 0.95
+ },
+ "greyfab": {
+  "map": "greyfab_c.webp",
+  "tile": 0.5,
+  "metal": 0.0,
+  "normalMap": "greyfab_n.webp",
+  "normalScale": 1.0,
+  "roughness": 0.95
+ },
+ "sofa": {
+  "map": "sofa_c.webp",
+  "tile": 0.4,
+  "metal": 0.0,
+  "normalMap": "sofa_n.webp",
+  "normalScale": 0.6,
+  "roughness": 0.85
+ },
+ "rug_v2": {
+  "map": "rug_v2_c.webp",
+  "tile": 0.5,
+  "metal": 0.0,
+  "normalMap": "rug_v2_n.webp",
+  "normalScale": 1.0,
+  "roughness": 1.0
+ },
+ "w_shag": {
+  "map": "w_shag_c.webp",
+  "tile": 0.4,
+  "metal": 0.0,
+  "normalMap": "w_shag_n.webp",
+  "normalScale": 1.4,
+  "roughness": 1.0
+ },
+ "zebra": {
+  "map": "zebra_c.webp",
+  "normalMap": "zebra_n.webp",
+  "normalScale": 0.3,
+  "roughness": 0.92,
+  "metal": 0,
+  "tile": 0.6
+ },
+ "base": {
+  "color": "#efe9df",
+  "roughness": 0.85,
+  "metal": 0.0
+ },
+ "ac": {
+  "color": "#f5f5f2",
+  "roughness": 0.35,
+  "metal": 0.0
+ },
+ "black": {
+  "color": "#161616",
+  "roughness": 0.4,
+  "metal": 0.0
+ },
+ "frame": {
+  "color": "#262626",
+  "roughness": 0.4,
+  "metal": 0.0
+ },
+ "frame_b": {
+  "color": "#262626",
+  "roughness": 0.4,
+  "metal": 0.0
+ },
+ "w_blackmetal": {
+  "color": "#1d1d1d",
+  "roughness": 0.35,
+  "metal": 0.6
+ },
+ "w_figure": {
+  "color": "#151515",
+  "roughness": 0.35,
+  "metal": 0.6
+ },
+ "ceramic": {
+  "color": "#f3f2ee",
+  "roughness": 0.12,
+  "metal": 0.0
+ },
+ "charcoal_b": {
+  "color": "#4a4c51",
+  "roughness": 0.85,
+  "metal": 0.0
+ },
+ "dgrey": {
+  "color": "#3d3f44",
+  "roughness": 0.5,
+  "metal": 0.0
+ },
+ "lgrey": {
+  "color": "#c2bfb7",
+  "roughness": 0.4,
+  "metal": 0.0
+ },
+ "orange": {
+  "color": "#c55d2b",
+  "roughness": 0.45,
+  "metal": 0.0
+ },
+ "w_orange": {
+  "color": "#c9561f",
+  "roughness": 0.55,
+  "metal": 0.0
+ },
+ "rust": {
+  "color": "#7a3b22",
+  "roughness": 0.4,
+  "metal": 0.0
+ },
+ "screen": {
+  "color": "#0a0b0d",
+  "roughness": 0.08,
+  "metal": 0.0
+ },
+ "slab_b": {
+  "color": "#d9d2c6",
+  "roughness": 0.9,
+  "metal": 0.0
+ },
+ "steel": {
+  "color": "#c3c7cb",
+  "roughness": 0.28,
+  "metal": 1.0
+ },
+ "w_handle": {
+  "color": "#bfbfbf",
+  "roughness": 0.22,
+  "metal": 1.0
+ },
+ "w_clock": {
+  "color": "#f4f4f1",
+  "roughness": 0.3,
+  "metal": 0.0
+ },
+ "w_whitetop": {
+  "color": "#f3f1ec",
+  "roughness": 0.22,
+  "metal": 0.0
+ },
+ "w_sheer": {
+  "color": "#f4f1ea",
+  "roughness": 0.9,
+  "metal": 0.0
+ },
+ "leaf2": {
+  "color": "#4c7a33",
+  "roughness": 0.7,
+  "metal": 0.0
+ },
+ "shade": {
+  "color": "#f2e2c6",
+  "roughness": 0.8,
+  "metal": 0.0,
+  "emissive": "#ffe2b8",
+  "emissiveIntensity": 1.6
+ },
+ "downlight": {
+  "color": "#ffffff",
+  "roughness": 0.5,
+  "metal": 0.0,
+  "emissive": "#fff4e6",
+  "emissiveIntensity": 6.0
+ },
+ "led": {
+  "color": "#ffd29a",
+  "roughness": 0.5,
+  "metal": 0.0,
+  "emissive": "#ffc98a",
+  "emissiveIntensity": 4.0
+ },
+ "w_ledstrip": {
+  "color": "#ffffff",
+  "roughness": 0.5,
+  "metal": 0.0,
+  "emissive": "#fff1dc",
+  "emissiveIntensity": 7.0
+ },
+ "w_warmled": {
+  "color": "#ffd3a0",
+  "roughness": 0.5,
+  "metal": 0.0,
+  "emissive": "#ffc185",
+  "emissiveIntensity": 6.0
+ }
+}
