@@ -424,7 +424,7 @@ export class Walkthrough {
     this.active = true;
     document.body.classList.add('walking');
     this.world.controls.enabled = false;
-    this.world.overrideScene = { scene: this.scene, camera: this.camera, toneMapping: THREE.AgXToneMapping, exposure: 1.55 };
+    this.world.overrideScene = { scene: this.scene, camera: this.camera, toneMapping: THREE.ACESFilmicToneMapping, exposure: 0.7 };
     this.world.overrideResize = () => this.fit();
     this.dprMax = Math.min(devicePixelRatio, IS_MOBILE ? 1.5 : 1.75);
     this.dpr = this.dprMax;

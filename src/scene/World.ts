@@ -84,7 +84,7 @@ export class World {
     this.sun.shadow.radius = 3;
     this.scene.add(this.sun, this.sun.target, this.hemi);
     // aerial perspective: exponential-squared haze (clear up close, Surat's humid horizon far away)
-    this.scene.fog = new THREE.FogExp2(0xdfe6ee, 0.0004);
+    this.scene.fog = new THREE.FogExp2(0xdfe6ee, 0.00026);
 
     // post
     this.composer = new EffectComposer(this.renderer);
@@ -151,8 +151,8 @@ export class World {
     const fog = this.scene.fog as THREE.FogExp2;
     // haze takes the sky's horizon tint: pale blue-grey at noon, warm gold near sunrise/sunset, deep blue at night
     fog.color.setRGB(0.86 * day + 0.04, 0.89 * day + 0.06, 0.93 * day + 0.12)
-      .lerp(new THREE.Color(0.98, 0.78, 0.58), 0.45 * warm * day);
-    fog.density = 0.0004 + 0.00012 * warm * day;
+      .lerp(new THREE.Color(0.97, 0.82, 0.66), 0.3 * warm * day);
+    fog.density = 0.00026 + 0.00004 * warm * day;
     this.scene.background = null;
     this.sky.visible = true;
     if (this.night > 0.85) {

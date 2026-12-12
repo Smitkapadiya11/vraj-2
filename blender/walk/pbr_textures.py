@@ -24,9 +24,10 @@ def hexrgb(h):
     return tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
 
 
-def tint(img, target, contrast=1.0):
-    """recolour a texture so its mean is `target` (sRGB), keeping detail scaled by `contrast`"""
-    g = img.convert('RGB')
+def tint(img, target, contrast=1.0, gray=False):
+    """recolour a texture so its mean is `target` (sRGB), keeping detail scaled by `contrast`.
+    gray: keep only the luminance detail (strongly coloured scans, e.g. a teal towel, would clip one channel)"""
+    g = img.convert('L').convert('RGB') if gray else img.convert('RGB')
     mean = ImageStat.Stat(g).mean
     tr = hexrgb(target)
     lut = []
@@ -51,7 +52,7 @@ def rough_img(path, scale=1.0, bias=0.0):
 MATS = {}
 
 
-def std(mname, src, tile, color=None, contrast=1.0, rough=None, rscale=1.0, rbias=0.0, metal=0.0, ns=1.0, size=1024, src_dir='ph'):
+def std(mname, src, tile, color=None, contrast=1.0, rough=None, rscale=1.0, rbias=0.0, metal=0.0, ns=1.0, size=1024, src_dir='ph', gray=True):
     """src: Poly Haven set name (diff / nor_gl / rough) or a file in assets/tex"""
     if src_dir == 'ph':
         diff, nor, rgh = ph(src, 'diff'), ph(src, 'nor_gl'), ph(src, 'rough')
@@ -61,7 +62,7 @@ def std(mname, src, tile, color=None, contrast=1.0, rough=None, rscale=1.0, rbia
         rgh = None
     d = Image.open(diff)
     if color:
-        d = tint(d, color, contrast)
+        d = tint(d, color, contrast, gray)
     e = dict(map=save(d, f'{mname}_c', size), tile=tile, metal=metal)
     if nor and os.path.exists(nor):
         e['normalMap'] = save(Image.open(nor), f'{mname}_n', size)
@@ -131,12 +132,12 @@ std('wetfloor', 'interior_tiles', 0.6, '#5d5a55', 0.8)             # wash / chok
 std('wall', 'plastered_wall_04', 2.4, '#ece6dc', 0.35, rscale=0.6, rbias=0.35, ns=0.35, size=1024)
 std('w_gypsum', 'plastered_wall_04', 2.4, '#f1ede6', 0.3, rscale=0.6, rbias=0.35, ns=0.3)
 std('wallcap', 'plastered_wall_04', 2.4, '#2c2e31', 0.4, rscale=0.6, rbias=0.3, ns=0.35)
-std('laminate', 'laminate_floor_02', 1.6, '#cbbfae', 0.7)
-std('oak', 'kitchen_wood', 1.2, '#9a6a3e', 0.9, ns=0.5)
-std('w_doorleaf', 'kitchen_wood', 1.2, '#b8956b', 0.8, ns=0.4)
-std('walnut', 'black_walnut_veneer_01', 1.2, '#3b2417', 1.0, rough=0.42, src_dir='tex')
-std('w_maindoor', 'american_walnut_veneer', 1.2, '#4a2a17', 1.0, rough=0.35, src_dir='tex')
-std('deck', 'kitchen_wood', 1.0, '#6b3f22', 1.0, ns=0.6)
+std('laminate', 'laminate_floor_02', 1.6, '#cbbfae', 0.7, gray=False)
+std('oak', 'kitchen_wood', 1.2, '#9a6a3e', 0.9, ns=0.5, gray=False)
+std('w_doorleaf', 'kitchen_wood', 1.2, '#b8956b', 0.8, ns=0.4, gray=False)
+std('walnut', 'black_walnut_veneer_01', 1.2, '#3b2417', 1.0, rough=0.42, src_dir='tex', gray=False)
+std('w_maindoor', 'american_walnut_veneer', 1.2, '#4a2a17', 1.0, rough=0.35, src_dir='tex', gray=False)
+std('deck', 'kitchen_wood', 1.0, '#6b3f22', 1.0, ns=0.6, gray=False)
 std('granite', 'granite_tile', 1.0, '#151516', 1.2, rough=0.18)
 std('linen', 'rough_linen', 0.5, '#e6e0d4', 0.6, rough=0.95, src_dir='tex')
 std('duvet', 'rough_linen', 0.5, '#57504a', 0.6, rough=0.95, src_dir='tex')
