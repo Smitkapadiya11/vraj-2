@@ -1265,7 +1265,7 @@ function syncHash() {
   if (S.floor) h += `/${S.floor}`;
   if (S.unit) h += `/${S.unit}`;
   if (S.mode === 'balcony') h = tourAt === 'balcony' ? '#/balcony' : `#/balcony/${tourAt}`;
-  if (S.mode === 'interior') h = (walk.active || photoWalk.active) ? '#/walk' : h + '/interior';
+  if (S.mode === 'interior') h = (walk.active || photoWalk.active || !S.unit) ? '#/walk' : h + '/interior';
   if (location.hash !== h) history.replaceState(null, '', h);
 }
 function route() {
