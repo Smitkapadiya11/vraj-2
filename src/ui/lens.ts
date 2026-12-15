@@ -245,6 +245,7 @@ export class Lens {
     c.querySelectorAll<HTMLElement>('[data-s]').forEach((b) => (b.onclick = () => { this.scale = b.dataset.s as 'near'; this.unpick(); this.fit(); }));
     c.querySelectorAll<HTMLElement>('[data-c]').forEach((b) => (b.onclick = () => { const k = b.dataset.c as Place['cat']; this.cat = this.cat === k ? null : k; if (this.cat && !this.shown().length) this.scale = 'city'; this.unpick(); this.fit(); }));
     c.querySelectorAll<HTMLElement>('[data-p]').forEach((b) => (b.onclick = () => this.pick(b.dataset.p!)));
+    const o = c.querySelector<HTMLElement>('.plist .on'); if (o && (o.offsetTop < c.scrollTop + 60 || o.offsetTop + o.offsetHeight > c.scrollTop + c.clientHeight)) c.scrollTop = o.offsetTop - c.clientHeight / 2;
   }
   private unpick() { this.sel = null; this.region.each((_, l) => (l.mesh.visible = false)); this.placeLabs(); this.d.panel(); this.d.sync(); }
 
