@@ -336,6 +336,12 @@ export class Lens {
     if (first) { this.fov0 = w.camera.fov; this.hud.classList.remove('hidden'); this.listen(); }
     this.renderView(); this.viewLabs(); this.d.sync();
     this.yaw = Math.atan2(p.look.x - p.pos.x, p.look.z - p.pos.z); this.pitch = -0.1;
+    const dir = u.flat.views[this.vi].dir;
+    if (/Garden/.test(u.flat.tag) && (dir === 'W' && p.pos.x > 12 || dir === 'S' && p.pos.z < -5 && p.pos.x < 12 || dir === 'N' && p.pos.z > 5 && p.pos.x < 12)) {   // garden flats open on the garden, not on the wall opposite
+      const far = new THREE.Vector3(p.pos.x > 12 ? 2 : p.pos.x > -14 ? -33 : 6, 0, 0).sub(p.pos);
+      this.yaw = Math.atan2(far.x, far.z); this.pitch = Math.max(-0.82, Math.atan2(far.y, Math.hypot(far.x, far.z)));
+    }
+    if (first && w.night < 0.5) this.d.light(10.8);
     const out = p.look.clone().sub(p.pos).setY(0).normalize();
     this.flying = true;
     // come down past the parapet, never through the building opposite
@@ -350,7 +356,7 @@ export class Lens {
   }
   private flying = false;
   private wide() { return innerWidth < innerHeight ? 74 : 58; }
-  private pose() { const p = this.d.campus.balconyPose(this.view!, this.vi); const [dx, dy] = DIR_VEC[p.dir as Dir]; p.pos.add(toV(dx * 0.55, dy * 0.55)); return p; }
+  private pose() { const p = this.d.campus.balconyPose(this.view!, this.vi); const [dx, dy] = DIR_VEC[p.dir as Dir]; p.pos.add(toV(dx * 1.0, dy * 1.0)); return p; }
   private aim() {
     const c = this.d.world.camera, d = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch));
     c.up.set(0, 1, 0); c.lookAt(c.position.clone().add(d)); this.d.world.controls.target.copy(c.position).addScaledVector(d, 30); this.d.world.touch(300);
@@ -380,7 +386,7 @@ export class Lens {
     const q = <E extends HTMLElement>(s: string) => this.hud.querySelector<E>(s)!;
     q('#vhX').onclick = () => this.leaveView(); q('#vhU').onclick = () => this.floor(u.floor + 1); q('#vhD').onclick = () => this.floor(u.floor - 1);
     q<HTMLInputElement>('input').oninput = (e) => this.floor(+(e.target as HTMLInputElement).value);
-    q('#vhN').onclick = () => { const o = { h: this.d.world.hour }; gsap.to(o, { h: night ? this.d.morning : this.d.evening, duration: 2.2, ease: 'power2.inOut', onUpdate: () => this.d.setHour(o.h), onComplete: () => this.view && this.renderView() }); };
+    q('#vhN').onclick = () => { const o = { h: this.d.world.hour }; gsap.to(o, { h: night ? 10.8 : this.d.evening, duration: 2.2, ease: 'power2.inOut', onUpdate: () => this.d.setHour(o.h), onComplete: () => this.view && this.renderView() }); };
     this.hud.querySelectorAll<HTMLElement>('[data-v]').forEach((b) => (b.onclick = () => void this.openView(this.view!, +b.dataset.v!)));
   }
   private viewLabs() {
@@ -395,6 +401,7 @@ export class Lens {
     const w = this.d.world, c = w.camera; gsap.killTweensOf(c.position); w.stopFlight();
     c.fov = this.fov0; c.updateProjectionMatrix(); w.controls.enabled = true;
     this.d.context.real(false); this.d.context.clear.value = 25; w.shadows();
+    if (w.night < 0.5) this.d.light(this.d.morning);
     if (back) this.d.back(u);
   }
 
