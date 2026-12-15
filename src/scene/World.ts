@@ -21,7 +21,7 @@ export const IS_MOBILE = matchMedia('(pointer: coarse)').matches || Math.min(inn
 /** Painted sky: the horizon is exactly the haze colour, so land melts into sky with no visible edge. */
 function makeDome() {
   const m = new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
+    side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false, toneMapped: false,   // haze is not tone-mapped on phones, so neither is the sky
     uniforms: { uZen: { value: new THREE.Color() }, uMid: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uCloud: { value: 1 }, uNight: { value: 0 } },
     vertexShader: 'varying vec3 vD; void main() { vD = position; vec4 p = projectionMatrix * mat4(mat3(modelViewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }',
     fragmentShader: `varying vec3 vD; uniform vec3 uZen, uMid, uHor, uGlow, uSun; uniform float uCloud, uNight;
