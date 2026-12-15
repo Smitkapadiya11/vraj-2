@@ -13,7 +13,9 @@ export async function offlineReady() {
 export async function saveOffline(onProgress: (p: number) => void) {
   if (!('caches' in window)) throw new Error('no cache storage');
   await reg;
-  const { files: list } = await files();
+  const { files: all } = await files();
+  // laptops don't need the phone-sized walkthrough images
+  const list = matchMedia('(pointer: coarse)').matches ? all : all.filter(([f]) => !/^walk\/.*_[mp]\.(webp|jpg)$/.test(f));
   const cache = await caches.open(`vp-${__BUILD__}`);
   const total = list.reduce((s, f) => s + f[1], 0);
   let done = 0, i = 0;
@@ -24,7 +26,7 @@ export async function saveOffline(onProgress: (p: number) => void) {
       if (!(await cache.match(f, { ignoreSearch: true }))) {
         const r = await fetch(f);
         if (!r.ok) throw new Error(`${f} ${r.status}`);
-        await cache.put(f, r);
+        if (!navigator.serviceWorker?.controller) await cache.put(f, r); else await r.blob();   // the service worker has already stored it
       }
       done += size;
       onProgress(Math.min(0.999, done / total));

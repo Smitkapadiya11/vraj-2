@@ -88,7 +88,7 @@ export class World {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = !LITE;
     this.renderer.localClippingEnabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false;   // the sun and the towers stand still: redraw shadows only when something changes
 
     this.camera = new THREE.PerspectiveCamera(IS_MOBILE ? 50 : 38, innerWidth / innerHeight, 0.05, 9000);
@@ -157,6 +157,7 @@ export class World {
   /** slide the picture inside the window (pixels) so the subject sits between the panels, not under them */
   private off = { x: 0, y: 0 };
   shift(x: number, y: number) {
+    gsap.killTweensOf(this.off);
     if (Math.abs(x - this.off.x) < 1 && Math.abs(y - this.off.y) < 1) { this.applyShift(); return; }
     gsap.to(this.off, { x, y, duration: 0.7, ease: 'power3.out', overwrite: true, onUpdate: () => this.applyShift() });
   }
