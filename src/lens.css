@@ -62,7 +62,7 @@ body[data-lens] .cmp-tray { display: none; }
 @media (max-width: 900px) { .ar-m { grid-template-columns: 1fr; } #lens { gap: 0; } #lens button { gap: 5px; } .ai-fab { bottom: calc(138px + var(--edge) + var(--safe-b)) !important; } body[data-lens] .ai-fab { display: none; } body.viewing #hint { top: calc(86px + var(--safe-t)); right: var(--edge); } }
 @media (max-width: 400px) { #lens button { padding: 5px 9px 5px 7px; font-size: 13.5px; } #lens svg { width: 16px; height: 16px; } }
 body.presenting .vh-top .btn, body.presenting .vh-bot { display: none; } body.presenting .vh-top { left: var(--edge); transform: none; } body.presenting .am-nav, body.presenting #snP { display: none; }
-body.presenting[data-lens] #ctx { max-height: calc(100% - 210px); }
+@media (min-width: 901px) { body.presenting[data-lens] #ctx { max-height: calc(100% - 210px); } }
 @media (min-width: 901px) and (max-width: 1300px) { #ctx { max-height: calc(100% - var(--top-h) - 2 * var(--edge) - 148px); } }
 @media (max-width: 900px) and (orientation: portrait) { .am-img img { aspect-ratio: 2.5/1; } }
 @media (max-height: 520px) and (max-width: 1000px) { body.viewing #hint { top: auto; right: auto; bottom: 70px; } #tabs button { flex: none; } }
