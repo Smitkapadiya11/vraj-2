@@ -146,6 +146,7 @@ campus.load((p) => elev(p * 0.94)).then(() => {
   elev(1);
   campus.setNight(world.night);
   buildTowerLabels();
+  setTimeout(() => lens.warm(), 2500);
   enterBtn.classList.add('on');
   ldLine();
   const startFromHash = location.hash.length > 2;

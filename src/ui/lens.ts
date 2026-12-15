@@ -119,6 +119,8 @@ export class Lens {
     this.region.setNight(d.world.night);
   }
 
+  warm() { this.region.warm(); }
+
   // ------------------------------------------------------------------ the row of lenses above the tab bar
   renderBar(show: boolean) {
     const b = this.bar; b.classList.toggle('hidden', !show);

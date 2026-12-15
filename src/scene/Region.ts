@@ -94,6 +94,8 @@ export class Region {
     this.group.add(mesh); this.lines.set(p.id, { mesh, u });
   }
 
+  /** fetch the city map ahead of time, so the first tap shows it at once */
+  warm() { this.build(); }
   show(on: boolean) { if (on) this.build(); this.group.visible = on; }
   set opacity(v: number) { this.k.value = v; }
   get opacity() { return this.k.value; }
