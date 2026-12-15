@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="gu">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>વ્રજ પ્લેટિનમ · તમારા ટેબલ પર · Vraj Platinum in AR</title>
+<meta name="theme-color" content="#e6ebf0"><link rel="icon" href="/img/logo.png">
+<style>
+@font-face{font-family:Anek;src:url(/fonts/anek-gu.woff2) format('woff2');font-weight:100 800;font-display:swap;unicode-range:U+0A80-0AFF,U+200C-200D,U+20B9}
+@font-face{font-family:Anek;src:url(/fonts/anek-lat.woff2) format('woff2');font-weight:100 800;font-display:swap;unicode-range:U+0000-024F,U+2000-206F}
+@font-face{font-family:Anek;src:url(/fonts/anek-dev.woff2) format('woff2');font-weight:100 800;font-display:swap;unicode-range:U+0900-097F}
+*{box-sizing:border-box}html,body{margin:0;min-height:100%}
+body{display:grid;align-content:center;justify-items:center;gap:6px;min-height:100svh;padding:22px;text-align:center;color:#0b2340;font:500 17px/1.45 Anek,system-ui,sans-serif;background:radial-gradient(120% 90% at 50% 18%,#fff 0%,#eef2f5 42%,#d3dbe3 100%)}
+img.l{height:58px}.m{width:min(520px,92vw);height:auto;display:block;filter:drop-shadow(0 26px 24px rgba(8,24,46,.22))}
+h1{font-size:30px;line-height:1.15;margin:4px 0 0}p{margin:4px 0 14px;max-width:34ch;color:#3d526b}
+a{color:inherit}.b{display:flex;align-items:center;justify-content:center;min-height:56px;width:min(420px,88vw);border-radius:14px;background:#0b4c87;color:#fff;font-weight:650;font-size:18px;text-decoration:none}
+.s{margin-top:12px;font-size:16px}.n{font-size:14.5px}
+</style>
+</head>
+<body>
+<img class="l" src="/img/logo.png" alt="Vraj Platinum">
+<a id="pic"><img class="m" src="/ar/poster.webp" width="923" height="706" alt=""></a>
+<h1 id="h"></h1><p id="p"></p><a class="b" id="go"></a><p class="n" id="n" hidden></p><a class="s" id="back" href="/"></a>
+<script>
+(function(){
+  var l='gu';try{l=localStorage.getItem('vp-lang')||'gu'}catch(e){}var q=new URLSearchParams(location.search).get('l');if(q)l=q;document.documentElement.lang=l;
+  var T={gu:['વ્રજ પ્લેટિનમ, તમારા ટેબલ પર','ફોન ટેબલ કે જમીન તરફ રાખો. આખો પ્રોજેક્ટ ત્યાં ઊભો દેખાશે, ચારે બાજુ ફરીને જુઓ.','ટેબલ પર મૂકો','આ ફોન કે બ્રાઉઝરમાં AR ચાલતું નથી. iPhone પર Safari અથવા Android પર Chrome વાપરો.','આખી 3D વેબસાઇટ ખોલો'],
+         hi:['व्रज प्लैटिनम, आपकी टेबल पर','फ़ोन को टेबल या ज़मीन की ओर रखें। पूरा प्रोजेक्ट वहाँ खड़ा दिखेगा, चारों ओर घूमकर देखें।','टेबल पर रखें','इस फ़ोन या ब्राउज़र में AR नहीं चलता। iPhone पर Safari या Android पर Chrome इस्तेमाल करें।','पूरी 3D वेबसाइट खोलें'],
+         en:['Vraj Platinum, on your table','Point the phone at a table or the floor. The whole project stands there; walk around it.','Place it on the table','AR does not run in this browser. Use Safari on iPhone or Chrome on Android.','Open the full 3D website']}[l]||[];
+  var $=function(i){return document.getElementById(i)};$('h').textContent=T[0];$('p').textContent=T[1];$('go').textContent=T[2];$('n').textContent=T[3];$('back').textContent=T[4];
+  var ua=navigator.userAgent,o=location.origin,ios=/iPhone|iPad|iPod/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1),and=/Android/.test(ua);
+  var ok=ios?document.createElement('a').relList.supports('ar'):and;
+  if(ios&&ok){ // Quick Look needs an <a rel=ar> whose only child is an image
+    [['pic'],['go']].forEach(function(x){$(x[0]).rel='ar';$(x[0]).href='/ar/vraj-platinum.usdz#allowsContentScaling=1'});
+    $('go').addEventListener('click',function(e){e.preventDefault();$('pic').click()});
+  } else if(and){
+    var u='intent://arvr.google.com/scene-viewer/1.0?file='+encodeURIComponent(o+'/ar/vraj-platinum.glb')+'&mode=ar_preferred&title='+encodeURIComponent('Vraj Platinum')+'#Intent;scheme=https;package=com.google.android.googlequicksearchbox;action=android.intent.action.VIEW;S.browser_fallback_url='+encodeURIComponent(o+'/ar.html?noar=1')+';end;';
+    $('go').href=u;$('pic').href=u;
+  }
+  if(!ok||/noar/.test(location.search)){$('n').hidden=false;if(!and)$('go').hidden=true,$('go').style.display='none'}
+})();
+</script>
+</body></html>

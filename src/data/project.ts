@@ -29,6 +29,8 @@ export const PROJECT = {
   phoneDisplay: '81407 70800',
   mapsUrl: 'https://www.google.com/maps/search/?api=1&query=21.2318382,72.9136999',
   mapsShort: 'https://goo.gl/maps/is2XXMe5j7LtyRaS9',
+  /** as published on property portals; buyers check it on the official site */
+  rera: { no: 'PR/GJ/SURAT/SURAT CITY/SUDA/RAA13207/300324/310329', url: 'https://gujrera.gujarat.gov.in/' },
   brochure: './media/Vraj-Platinum-Brochure.pdf',
   team: [
     { role: 'A project by', name: 'Vraj Group' },

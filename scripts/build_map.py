@@ -26,6 +26,9 @@ from scipy.ndimage import gaussian_filter
 from shapely.geometry import Polygon, LineString, Point, box
 from shapely.ops import unary_union
 from shapely import contains_xy, prepare
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import real_neighbours as RN
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 D = os.path.join(ROOT, 'scripts', 'mapdata')
@@ -34,6 +37,10 @@ LC = np.load(os.path.join(D, 'landcover_10m.npy'))
 SITE = json.load(open(os.path.join(ROOT, 'src', 'data', 'site.json')))
 PREVIEW = os.environ.get('MAP_PREVIEW', '/home/claude/data')
 rng = random.Random(7)
+# OpenStreetMap and the imagery share one frame; move it onto the architect's block plan (see real_neighbours.py)
+for f in F:
+    f['raw'] = f['p']
+    f['p'] = [[q[0] + RN.DX, q[1] + RN.DZ] for q in f['p']]
 
 # ---------------------------------------------------------------- palette (sRGB)
 # derived from the real class means of the satellite grid, cleaned up into a calm presentation palette
@@ -61,6 +68,7 @@ PAL = {
     'mark':      (244, 242, 236),
     'pave':      (210, 204, 190),
     'haze':      (196, 188, 166),
+    'soil':      (178, 156, 122), 'plough':  (150, 130, 104), 'lawn2': (142, 160, 104), 'lane': (186, 158, 124), 'path': (206, 150, 138),
 }
 
 
@@ -83,7 +91,7 @@ GE_FEATURES = {  # digitised from Google Earth reference (see header); local met
     'shedS': [[285.0, 31.8], [238.0, 25.0], [188.0, 14.7], [187.1, -6.1], [292.6, -0.4]],
 }
 # the 30 m Sarthana–Gadhpur road in front of the project (centre x = 58, see site.json road rect)
-MAIN_ROAD = [[58, -262], [58, 262]]   # same straight alignment as the Blender site road (site.py: ±260 m)
+MAIN_ROAD = [[65.5, -238], [61.5, -170], [58.6, -110], [58, -70], [58, 70], [56.5, 118], [53, 160]]   # straight in front of the plot, then the real bend up to Gadhpur Road
 
 PLOT = SITE['plot']            # [x0, x1, z0, z1]
 ROADR = SITE['road']['rect']   # [x0, x1, z0, z1]
@@ -129,30 +137,30 @@ for f in F:
         if cls not in ROAD_W or len(p) < 2:
             continue
         w = ROAD_W[cls][1 if f.get('oneway') else 0]
-        if all(35 < q[0] < 85 and -262 < q[1] < 262 for q in p):
+        if all(35 < q[0] < 90 and -262 < q[1] < 262 for q in p):
             continue   # OSM trace of the 30 m road — replaced by MAIN_ROAD below
         roads.append((cls, w, p))
     elif k.startswith('w:'):
         w = {'river': 15, 'stream': 6, 'drain': 4}.get(k[2:], 4)
         waters.append((w, p))
     elif k == 'b':
-        if len(p) >= 3:
-            r = fit_outside_plot(p)
-            if r:
-                buildings.append(dict(f, p=r))
+        if len(p) >= 3 and not RN.replaced(*centroid(f['raw'])):
+            buildings.append(f)
     else:
         if len(p) >= 3:
             landuse.append((k, p))
 roads.append(('main', 24.0, MAIN_ROAD))
-for r in GE_TOWERS:
-    buildings.append({'k': 'b', 'p': r, 'levels': 15})
+for b in RN.B:
+    buildings.append({'k': 'b', 'p': b['ring'], 'levels': b['lv'], 'height': b['h'], 'kind': b['kind'], 'col': b['col'], 'name': b['name']})
+for cls, w, p in RN.ROADS:
+    roads.append((cls, w, p))
 
 # ---------------------------------------------------------------- exclusion geometry (trees)
 def poly(p):
     g = Polygon(p)
     return g if g.is_valid else g.buffer(0)
 
-bld_polys = [poly(f['p']) for f in buildings] + [poly(v) for k, v in GE_FEATURES.items()]
+bld_polys = [poly(f['p']) for f in buildings] + [poly(g) for k, g in RN.LAND if k in ('turf', 'ring', 'plough', 'farm', 'pave', 'lawn2')]
 road_geom = unary_union([LineString(p).buffer(w / 2 + 1.8, cap_style=1) for _, w, p in roads])
 water_geom = unary_union([LineString(p).buffer(w / 2 + 1.0) for w, p in waters])
 site_geom = box(PLOT[0] - 6, PLOT[2] - 6, ROADR[1] + 4, PLOT[3] + 6).union(box(ROADR[0] - 2, ROADR[2] - 4, ROADR[1] + 4, ROADR[3] + 4))
@@ -163,6 +171,7 @@ prepare(resi_geom)
 
 # ---------------------------------------------------------------- trees
 trees = {'r': [], 'b': [], 't': []}   # round shade tree, mangrove/bush, tall columnar
+planted = []
 cand = []
 
 def along(p, step):
@@ -210,7 +219,7 @@ for r in range(200):
             cand.append((x, z, 'r' if rng.random() < 0.7 else 'b', 0.75 + rng.random() * 0.55, 3))
 # 4. avenue trees along the bigger roads near the site
 for cls, w, p in roads:
-    if cls not in ('primary', 'secondary', 'tertiary', 'main', 'busway'):
+    if cls not in ('primary', 'secondary', 'tertiary', 'busway'):
         continue
     for x, z, nx, nz in along(p, 13):
         if math.hypot(x, z) > 900:
@@ -219,6 +228,14 @@ for cls, w, p in roads:
             o = w / 2 + 3.2
             cand.append((x + nx * o * side, z + nz * o * side, 'r' if rng.random() < 0.6 else 't', 0.85 + rng.random() * 0.35, 4))
 
+# 5. woods and planted rows measured on the imagery
+for w in RN.WOODS:
+    g = poly(w); x0, z0, x1, z1 = g.bounds
+    for x in np.arange(x0, x1, 5.2):
+        for z in np.arange(z0, z1, 5.2):
+            px, pz = x + rng.uniform(-2.2, 2.2), z + rng.uniform(-2.2, 2.2)
+            if g.contains(Point(px, pz)):
+                cand.append((px, pz, 'r' if rng.random() < 0.6 else 'b', 0.85 + rng.random() * 0.6, 0))
 xs = np.array([c[0] for c in cand]); zs = np.array([c[1] for c in cand])
 ok = ~contains_xy(blocked, xs, zs) & (np.abs(xs) < 1900) & (np.abs(zs) < 1900)
 # fewer trees deep inside built-up residential blocks (keeps the row-house fabric readable)
@@ -252,6 +269,9 @@ MAX_TREES = 4000
 if len(final) > MAX_TREES:
     final.sort(key=lambda c: math.hypot(c[0], c[1]) * (0.6 + rng.random() * 0.8))
     final = final[:MAX_TREES]
+for (a, b, gap) in RN.ROWS:
+    a, b = RN.M(*a), RN.M(*b); L = math.dist(a, b); n = int(L / gap)
+    final += [(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n, 't', 0.8 + rng.random() * 0.2, 0) for i in range(n + 1)]
 rng.shuffle(final)   # so a mobile stride-subset stays evenly spread
 for x, z, sp, s, _ in final:
     trees[sp] += [round(x, 1), round(z, 1), round(s, 2)]
@@ -260,22 +280,20 @@ print('trees', {k: len(v) // 3 for k, v in trees.items()})
 
 # ---------------------------------------------------------------- buildings → context.json
 out = []
+NAMES = ['', 'fourteen', 'varni', 'veera', 'north', 'victoria', 'maruti', 'mall', 'twin', 'shivant', 'icon']
 for f in buildings:
     ring = f['p'][:-1] if f['p'][0] == f['p'][-1] else f['p']
     if len(ring) < 3:
         continue
-    lv = f.get('levels') or LEVEL_FIX.get(tuple(round(v) for v in centroid(ring))) or 2
-    lv = max(1, min(30, round(lv)))
-    h = 3.6 + (lv - 1) * 3.0   # OSM levels include the ground floor (G+14 = 15 levels → 45.6 m, same as our towers)
+    lv = max(1, min(30, round(f.get('levels') or 2)))
+    h = 3.6 + (lv - 1) * 3.0   # OSM levels include the ground floor (G+14 = 15 levels)
     try:
         if f.get('height'):
             h = float(str(f['height']).split()[0])
     except ValueError:
         pass
     flat = [round(v, 1) for pt in ring for v in pt]
-    out.append([flat, round(h, 1), lv, 0])
-for k in ('shedW', 'shedN', 'shedS'):
-    out.append([[v for pt in GE_FEATURES[k] for v in pt], 8.0, 2, 1])
+    out.append([flat, round(h, 1), lv, f.get('kind', 0), f.get('col') or 0, NAMES.index(f['name']) if f.get('name') in NAMES else 0])
 json.dump(out, open(os.path.join(ROOT, 'src', 'data', 'context.json'), 'w'), separators=(',', ':'))
 print('buildings', len(out))
 
@@ -403,15 +421,26 @@ def render(X0, Z0, size_m, N, fade=None):
                 c = Polygon(q).centroid
                 cv.drawCircle(c.x, c.y, 6.0, skia.Paint(AntiAlias=True, Color=C(PAL['mark'], 220), Style=skia.Paint.kStroke_Style, StrokeWidth=0.18))
         stroke(p + p[:1], (60, 92, 64), 0.6, 200)   # perimeter net / fence
-    pitch(GE_FEATURES['turf1'], PAL['turf'])
-    pitch(GE_FEATURES['turf2'], PAL['turf2'])
-    fill(GE_FEATURES['courts'], PAL['court'])
-    q = GE_FEATURES['courts']
-    for i in range(1, 3):
-        a = [q[1][0] + (q[0][0] - q[1][0]) * i / 3, q[1][1] + (q[0][1] - q[1][1]) * i / 3]
-        b = [q[2][0] + (q[3][0] - q[2][0]) * i / 3, q[2][1] + (q[3][1] - q[2][1]) * i / 3]
-        stroke([a, b], PAL['mark'], 0.25, 220)
-    stroke(q + q[:1], PAL['mark'], 0.25, 220)
+    for k, p in RN.LAND:
+        if k == 'ring':
+            pitch(p, PAL['turf'])
+            continue
+        if k == 'scrub':
+            fill(p, PAL['scrub'], 150, blur=4); continue
+        fill(p, PAL[{'resi': 'resi', 'constr': 'constr', 'pave': 'pave'}.get(k, k)], 235 if k != 'resi' else 215, blur=2.5 if k in ('soil', 'constr') else 0)
+        if k in ('turf', 'lawn2', 'plough', 'farm'):      # mowing stripes / furrows along the longest edge
+            g = Polygon(p)
+            e = max(zip(p, p[1:] + p[:1]), key=lambda ab: math.dist(ab[0], ab[1]))
+            ang = math.atan2(e[1][1] - e[0][1], e[1][0] - e[0][0]); cx, cz = g.centroid.x, g.centroid.y
+            R = math.dist(*[g.bounds[:2], g.bounds[2:]]) / 2 + 2
+            step = {'turf': 5.0, 'lawn2': 6.0, 'plough': 1.6, 'farm': 1.8}[k]
+            cv.save(); cv.clipPath(path(p, True), doAntiAlias=True); cv.translate(cx, cz); cv.rotate(math.degrees(ang))
+            paint = skia.Paint(AntiAlias=True, Color=C((60, 70, 36) if k != 'plough' else (84, 66, 48), 26 if k in ('turf', 'lawn2') else 60), StrokeWidth=step / 2, Style=skia.Paint.kStroke_Style)
+            y = -R
+            while y < R:
+                cv.drawLine(-R, y, R, y, paint); y += step
+            cv.restore()
+            stroke(p + p[:1], PAL['bank'], 0.9, 150)
 
     # water: bank, water, deeper centre
     for w, p in waters:
@@ -433,13 +462,14 @@ def render(X0, Z0, size_m, N, fade=None):
     # building contact shadow (AO) + plinth
     for f in buildings:
         fill(f['p'], (70, 64, 52), 80, blur=2.2)
-    for k in ('shedW', 'shedN', 'shedS'):
-        fill(GE_FEATURES[k], (70, 64, 52), 50, blur=1.6)
     for f in buildings:
         fill(f['p'], (232, 228, 220))
 
     # roads: verge/footpath → curb line → asphalt → markings (all classes per layer for clean joins)
-    srt = sorted(roads, key=lambda r: r[1])
+    for cls, w, p in roads:
+        if cls == 'lane':
+            stroke(p, PAL['lane'], w + 1.5, 200, blur=1.2); stroke(p, PAL['lane'], w)
+    srt = sorted([r for r in roads if r[0] != 'lane'], key=lambda r: r[1])
     for cls, w, p in srt:
         stroke(p, PAL['verge'], w + (5 if cls == 'main' else 3.2 if w >= 7 else 2.0))
     for cls, w, p in srt:
@@ -490,3 +520,28 @@ if os.path.isdir(PREVIEW):
     cv2.imwrite(os.path.join(PREVIEW, 'map_near.png'), cv2.cvtColor(cv2.resize(near, (1600, 1600), interpolation=cv2.INTER_AREA), cv2.COLOR_RGB2BGR))
     cv2.imwrite(os.path.join(PREVIEW, 'map_near_crop.png'), cv2.cvtColor(near[1400:2700, 1500:2800], cv2.COLOR_RGB2BGR))
     cv2.imwrite(os.path.join(PREVIEW, 'map_far.png'), cv2.cvtColor(cv2.resize(far, (1200, 1200), interpolation=cv2.INTER_AREA), cv2.COLOR_RGB2BGR))
+
+# ---------------------------------------------------------------- small real things around the plot → landmarks.json
+P = []
+def prim(t, x, z, y0, y1, w, d, rot, c): P.append(dict(t=t, x=round(x, 2), z=round(z, 2), y0=y0, y1=y1, w=round(w, 2), d=round(d, 2), rot=round(rot, 4), c=c))
+for a, b, h, th, k in RN.WALLS:
+    a, b = RN.M(*a), RN.M(*b)
+    prim('hedge', (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0, h, math.dist(a, b), th, -math.atan2(b[1] - a[1], b[0] - a[0]), '#4d6b33')
+for x, z, body, dome, w in RN.GATES:
+    x, z = RN.M(x, z)
+    r = math.pi / 2
+    for s_ in (-1, 1):
+        prim('box', x, z + s_ * w * 0.36, 0, 6.2, w * 0.24, 3.2, r, body); prim('dome', x, z + s_ * w * 0.36, 6.2, 6.2 + w * 0.13, w * 0.2, w * 0.2, 0, dome)
+        prim('cyl', x, z + s_ * w * 0.52, 0, 7.6, 1.3, 1.3, 0, body); prim('dome', x, z + s_ * w * 0.52, 7.6, 8.7, 1.6, 1.6, 0, dome)
+    prim('box', x, z, 5.0, 6.6, w * 0.5, 2.6, r, '#7A5233'); prim('dome', x, z, 6.6, 6.6 + w * 0.16, w * 0.26, w * 0.26, 0, dome)
+# box-cricket net cage
+q = [RN.M(*c) for c in ((204, -17), (243, -17), (243, 18), (204, 18))]
+for i in range(4):
+    a, b = q[i], q[(i + 1) % 4]
+    prim('net', (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0, 9, math.dist(a, b), 0.05, -math.atan2(b[1] - a[1], b[0] - a[0]), '#2F4A3A')
+    prim('cyl', a[0], a[1], 0, 9, 0.3, 0.3, 0, '#5E6266')
+# Fourteen Point's own gate on the road (charcoal portal)
+x, z = RN.M(43, 38, 0)
+prim('box', x, z - 6, 0, 6.4, 1.6, 1.4, 0, '#3b3d42'); prim('box', x, z + 6, 0, 6.4, 1.6, 1.4, 0, '#3b3d42'); prim('box', x, z, 5.6, 7.2, 1.8, 13.6, 0, '#3b3d42')
+json.dump(dict(prims=P, grove=[]), open(os.path.join(ROOT, 'src', 'data', 'landmarks.json'), 'w'), separators=(',', ':'))
+print('landmarks', len(P))

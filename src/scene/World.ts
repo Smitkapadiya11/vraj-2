@@ -68,6 +68,7 @@ export class World {
   private pmrem: THREE.PMREMGenerator;
   private envRT?: THREE.WebGLRenderTarget;
   private skyScene = new THREE.Scene();
+  private envLand: THREE.MeshBasicMaterial[] = [];
   private tickers: ((dt: number, t: number) => void)[] = [];
   private last = performance.now(); private elapsed = 0;
   quality: 'high' | 'balanced' = IS_MOBILE ? 'balanced' : 'high';
@@ -110,6 +111,12 @@ export class World {
     this.scene.add(this.dome);   // the physical Sky below only feeds reflections and light
     this.skyScene.add(new Sky());
     (this.skyScene.children[0] as Sky).scale.setScalar(1000);
+    // what the windows mirror below the horizon: earth, tree line and a low skyline, not more sky
+    const earth = new THREE.Mesh(new THREE.CircleGeometry(900, 48).rotateX(-Math.PI / 2).translate(0, -8, 0), new THREE.MeshBasicMaterial({ color: 0x3a3a30 }));
+    const line = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ color: 0x8b8880 }), 70), lm = new THREE.Matrix4();
+    for (let i = 0; i < 70; i++) { const a = i * 2.4, r = 150 + (i * 53) % 190, h = i % 3 ? 14 + (i * 17) % 26 : 8; line.setMatrixAt(i, lm.makeRotationY(a).setPosition(Math.cos(a) * r, -9, Math.sin(a) * r).scale(new THREE.Vector3(18, h, 18))); line.setColorAt(i, new THREE.Color().setScalar(0.35 + ((i * 29) % 10) / 18)); }
+    this.envLand = [earth.material as THREE.MeshBasicMaterial, line.material as THREE.MeshBasicMaterial];
+    this.skyScene.add(earth, line);
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
 
     this.sun.castShadow = true;
@@ -194,9 +201,13 @@ export class World {
   }
 
   /** hour in IST (0-24). Updates sky, sun light, env map, night factor */
+  /** the calendar day the sun is computed for (the sun study changes it) */
+  day?: Date;
+  /** 1 = the valley haze; 0 = none (city map from high up) */
+  haze = 1;
   setHour(hour: number) {
     this.hour = hour;
-    const p = sunPosition(istDate(hour), SITE.geo.lat, SITE.geo.lng);
+    const p = sunPosition(istDate(hour, this.day), SITE.geo.lat, SITE.geo.lng);
     const alt = p.altitude, az = p.azimuth;
     // three: x = East, z = South, y = up
     const dir = new THREE.Vector3(Math.sin(az) * Math.cos(alt), Math.sin(alt), -Math.cos(az) * Math.cos(alt));
@@ -212,28 +223,31 @@ export class World {
     const warm = THREE.MathUtils.clamp(1 - elev / 25, 0, 1);
     if (elev > 0.6) {
       this.sunDir.copy(dir);
-      this.sun.intensity = 1.95 * THREE.MathUtils.clamp(elev / 7, 0, 1);
-      this.sun.color.setRGB(1, 0.95 - 0.1 * warm, 0.89 - 0.24 * warm);
+      this.sun.intensity = 2.75 * THREE.MathUtils.clamp(elev / 7, 0, 1);
+      this.sun.color.setRGB(1, 0.945 - 0.05 * warm - 0.11 * warm * warm * warm, 0.87 - 0.13 * warm - 0.24 * warm * warm * warm);
     } else {
       // after sunset a soft moon takes over the key light, so the architecture still reads
       this.sunDir.copy(MOON);
       this.sun.intensity = 0.75 * this.night;
       this.sun.color.setRGB(0.55, 0.68, 1);
     }
-    this.hemi.intensity = 0.5 + 0.42 * this.night;
+    this.hemi.intensity = 1.35 - 0.45 * this.night;
     // neutral sky fill + warm ground bounce: shaded facades read as soft grey, not icy blue
     this.hemi.color.setRGB(0.93 - 0.63 * this.night, 0.95 - 0.5 * this.night, 1.0 - 0.15 * this.night);
     this.hemi.groundColor.setRGB(0.62 * day + 0.1, 0.53 * day + 0.1, 0.42 * day + 0.16);
-    this.renderer.toneMappingExposure = (this.renderer.toneMapping === THREE.NeutralToneMapping ? 0.88 : 0.84) + 0.5 * this.night;
+    this.renderer.toneMappingExposure = (this.renderer.toneMapping === THREE.NeutralToneMapping ? 0.86 : 0.84) + 0.52 * this.night;
     const fog = this.scene.fog as THREE.FogExp2;
     // haze takes the sky's horizon tint: pale blue-grey at noon, warm gold near sunrise/sunset, deep blue at night
-    fog.color.setRGB(0.7, 0.77, 0.84).lerp(new THREE.Color().setRGB(0.92, 0.76, 0.6), 0.85 * warm)
+    fog.color.setRGB(0.78, 0.85, 0.93).lerp(new THREE.Color().setRGB(1.0, 0.83, 0.66), 0.8 * warm * warm + 0.1 * warm)
       .lerp(new THREE.Color().setRGB(0.13, 0.12, 0.185), this.night);
-    fog.density = 0.00034 + 0.00034 * warm * day + 0.0002 * this.night;
+    // on the post-processing path the whole frame is exposed down a little; give the sky that light back
+    const lift = IS_MOBILE ? 1 : 1 + 0.2 * (1 - this.night);
+    fog.color.multiplyScalar(lift);
+    fog.density = (0.00034 + 0.00034 * warm * day + 0.0002 * this.night) * this.haze;
     // ---- sky: clear morning → blue hour
     const n = this.night, q = this.dome.material.uniforms, C = (a: number[], b: number[]) => new THREE.Color().setRGB(a[0], a[1], a[2]).lerp(new THREE.Color().setRGB(b[0], b[1], b[2]), n);
-    q.uZen.value.copy(C([0.115, 0.27, 0.56], [0.006, 0.014, 0.05]));
-    q.uMid.value.copy(C([0.33, 0.56, 0.84], [0.026, 0.06, 0.16]));
+    q.uZen.value.copy(C([0.10, 0.27, 0.60], [0.006, 0.014, 0.05])).multiplyScalar(lift);
+    q.uMid.value.copy(C([0.36, 0.60, 0.88], [0.026, 0.06, 0.16])).multiplyScalar(lift);
     q.uHor.value.copy(fog.color);
     q.uGlow.value.copy(C([1.0, 0.86 - 0.12 * warm, 0.72 - 0.3 * warm], [0.46, 0.2, 0.12]));
     q.uSun.value.copy(n > 0.5 ? DUSK_AZ : dir);
@@ -269,7 +283,8 @@ export class World {
         s.background = new THREE.Color(0x24385c);
         this.envRT = this.pmrem.fromScene(s, 0.02);
       } else {
-        this.envRT = this.pmrem.fromScene(this.skyScene, 0.02);
+        const k = 1 - this.night; this.envLand[0].color.set(0x4a4436).multiplyScalar(k); this.envLand[1].color.set(0xb0a99c).multiplyScalar(k);
+        this.envRT = this.pmrem.fromScene(this.skyScene, 0.004, 0.1, 9000);
       }
       this.scene.environment = this.envRT.texture;
       this.scene.environmentIntensity = 0.17 * (1 - this.night) + 0.12 * this.night + 0.03; // sky PMREM is bright: keep sun:sky ≈ 4:1 for crisp form

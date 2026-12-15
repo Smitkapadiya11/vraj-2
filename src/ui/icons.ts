@@ -54,6 +54,12 @@ const P: Record<string, string> = {
   live: '<circle cx="12" cy="12" r="2"/><path d="M7.5 7.5a6.5 6.5 0 000 9M16.5 7.5a6.5 6.5 0 010 9M4.5 4.5a10.5 10.5 0 000 15M19.5 4.5a10.5 10.5 0 010 15"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4.5 21a7.5 7.5 0 0115 0"/>',
   two: '<rect x="3" y="4" width="7" height="13" rx="1.5"/><rect x="12" y="7" width="9" height="10" rx="1.5"/><path d="M11 20h11"/>',
+  train: '<rect x="6" y="3" width="12" height="14" rx="3"/><path d="M6 11h12M9 21l1.5-4M15 21l-1.5-4M9 14h.01M15 14h.01"/>',
+  road: '<path d="M8 3L4 21M16 3l4 18M12 4v3M12 10.5v3M12 17v3"/>',
+  school: '<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11.5V17c3.5 2.5 8.5 2.5 12 0v-5.5M22 9v6"/>',
+  health: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8M8 12h8"/>',
+  bag: '<path d="M5 8h14l1 13H4z"/><path d="M9 8V6a3 3 0 016 0v2"/>',
+  ar: '<path d="M12 7l5 2.8v5.4L12 18l-5-2.8V9.8z"/><path d="M12 12.5V18M17 9.8l-5 2.7-5-2.7M3 8V4h4M17 4h4v4M21 16v4h-4M7 20H3v-4"/>',
   pin: '<path d="M12 22s7-7 7-12a7 7 0 10-14 0c0 5 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/>',
 };
 export const icon = (k: string, cls = '') =>

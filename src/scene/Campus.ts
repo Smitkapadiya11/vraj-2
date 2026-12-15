@@ -5,7 +5,11 @@ import { SITE, PROPS, type BlockDef, type FlatDef } from '../data/project';
 import { UNITS, type Unit, DIR_VEC } from '../data/units';
 import BALCONIES from '../data/balconies.json';
 import { sunPosition, istDate } from './sun';
-import { makePalmGeometry, makeCrownGeometry, palmMaterial, crownMaterial } from './Foliage';
+import { makePalmGeometry, palmMaterial } from './Foliage';
+import { leafMaterial, plant, onLeafTexture, breeze } from './Flora';
+import { Street } from './Street';
+import { makeCar } from './Car';
+import { Garden, stripeLawn } from './Garden';
 
 // CC0 PBR material maps (public/tex, Poly Haven scans recoloured to the site palette by scripts/ext_textures.py).
 // m = metres per tile (UVs are world metres, see blender/bcommon.world_uv); n = normal strength; r = has roughness map.
@@ -68,6 +72,8 @@ export class Campus {
   lampLights: THREE.PointLight[] = [];
   private glassMat?: THREE.MeshStandardMaterial;
   carMeshes: THREE.InstancedMesh[] = [];
+  street?: Street;
+  garden?: Garden;
 
   constructor(private world: World) {
     this.root.add(this.overlay);
@@ -94,6 +100,25 @@ export class Campus {
     this.world.shadows();
   }
 
+  /** the exported models carry no texture coordinates, so every surface gets world-metre ones here (box projection) */
+  private worldUV(m: THREE.Mesh) {
+    const g = m.geometry; if (g.attributes.uv) return;
+    m.updateWorldMatrix(true, false);
+    const ps = g.attributes.position, nr = g.attributes.normal, uv = new Float32Array(ps.count * 2), p = new THREE.Vector3(), n = new THREE.Vector3(), nm = new THREE.Matrix3().getNormalMatrix(m.matrixWorld);
+    for (let i = 0; i < ps.count; i++) {
+      p.fromBufferAttribute(ps, i).applyMatrix4(m.matrixWorld); n.fromBufferAttribute(nr, i).applyMatrix3(nm);
+      const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z);
+      uv.set(ay > ax && ay > az ? [p.x, p.z] : ax > az ? [p.z, p.y] : [p.x, p.y], i * 2);
+    }
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  }
+  /** remove the triangles whose first corner satisfies `out` (world metres) */
+  private cull(m: THREE.Mesh, out: (p: THREE.Vector3) => boolean) {
+    const ix = m.geometry.index!, ps = m.geometry.attributes.position, keep: number[] = [], v = new THREE.Vector3(); m.updateWorldMatrix(true, false);
+    for (let i = 0; i < ix.count; i += 3) if (!out(v.fromBufferAttribute(ps, ix.getX(i)).applyMatrix4(m.matrixWorld))) keep.push(ix.getX(i), ix.getX(i + 1), ix.getX(i + 2));
+    m.geometry.setIndex(keep);
+  }
+
   private tuneMaterial(m: THREE.MeshStandardMaterial) {
     const n = m.name;
     const tx = TEX[n];
@@ -103,6 +128,7 @@ export class Campus {
       if (tx.n) { m.normalMap = tex(tx.f + '_n', tx.m, anis, false); m.normalScale.set(tx.n, tx.n); }
       if (tx.r) m.roughnessMap = tex(tx.f + '_r', tx.m, anis, false);
       m.color.set(0xffffff);
+      if (n === 'lawn') stripeLawn(m);
       m.roughness = tx.rough; m.metalness = tx.metal ?? 0;
       m.needsUpdate = true;
     }
@@ -118,7 +144,20 @@ export class Campus {
       m.color.set(0xc9d6d8); m.transparent = true; m.opacity = 0.26; m.depthWrite = false;
       m.metalness = 0.15; m.roughness = 0.04; m.envMapIntensity = 2.0;
     }
-    if (n === 'solar') { m.metalness = 0.55; m.roughness = 0.18; m.envMapIntensity = 1.6; }
+    if (n === 'solar') {
+      m.metalness = 0.3; m.roughness = 0.2; m.envMapIntensity = 1.5;
+      // framed panels, 1.1 x 2.2 m, with their cells
+      m.onBeforeCompile = (q) => {
+        q.vertexShader = q.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vSp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSp = (modelMatrix * vec4(position, 1.0)).xz;');
+        q.fragmentShader = q.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vSp;').replace('#include <color_fragment>', `#include <color_fragment>
+          vec2 pn = vSp / vec2(1.12, 2.24), pf = abs(fract(pn) - 0.5), pw = fwidth(pn);
+          float fr = max(smoothstep(0.468 - pw.x, 0.468 + pw.x, pf.x), smoothstep(0.484 - pw.y, 0.484 + pw.y, pf.y));
+          vec2 cl = abs(fract(pn * vec2(6.0, 12.0)) - 0.5), cw = fwidth(pn * vec2(6.0, 12.0)); float ce = max(smoothstep(0.45 - cw.x, 0.45 + cw.x, cl.x), smoothstep(0.45 - cw.y, 0.45 + cw.y, cl.y)) * (1.0 - smoothstep(0.2, 0.7, max(cw.x, cw.y)));
+          diffuseColor.rgb = mix(vec3(0.012, 0.03, 0.085), vec3(0.06, 0.1, 0.19), ce * 0.7);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.58, 0.62), fr * (1.0 - smoothstep(0.35, 1.2, max(pw.x, pw.y)) * 0.75));`);
+      };
+      m.customProgramCacheKey = () => 'vp-solar';
+    }
     if (n === 'water') { m.metalness = 0.6; m.roughness = 0.03; m.color.set(0x2a6a80); }
     if (n === 'gold') { m.emissiveIntensity = 0; m.userData.nightEmissive = 1.4; }
     if (n === 'lobbyglow' || n === 'lamphead' || n === 'headlight' || n === 'taillight') {
@@ -168,11 +207,21 @@ export class Campus {
   }
 
   private buildSite(scene: THREE.Object3D) {
+    const gone: THREE.Mesh[] = [];
     this.eachMesh(scene, (m) => {
+      const n = (m.material as THREE.Material).name;
+      if (['footpath', 'asphalt', 'kerb', 'mark', 'rubber', 'rubber2', 'playy', 'water'].includes(n)) { gone.push(m); return; }   // the real road is Street.ts, the garden's details Garden.ts
+      const gd = SITE.garden, inGarden = (p: THREE.Vector3) => p.x > gd[0] - 0.6 && p.x < gd[1] + 0.8 && Math.abs(p.z) < 6.6;
+      if (n === 'hedge' || n === 'cordyline') this.cull(m, (p) => Math.abs(p.z) > 100 || inGarden(p));
+      if (n === 'stone' || n === 'white') this.cull(m, (p) => p.x > 5.5 && p.x < 11 && Math.abs(p.z) < 6.6);
+      if (n === 'charcoal') this.cull(m, (p) => p.x < gd[0] + 8 && p.x > gd[0] && Math.abs(p.z) < 5);
+      this.worldUV(m);
       m.castShadow = true; m.receiveShadow = true;
       this.tuneMaterial(m.material as THREE.MeshStandardMaterial);
     });
+    gone.forEach((m) => m.removeFromParent());
     this.root.add(scene);
+    this.garden = new Garden(); this.root.add(this.garden.group);
   }
 
   private buildTowers(scene: THREE.Object3D) {
@@ -182,6 +231,7 @@ export class Campus {
       const meshes: THREE.InstancedMesh[] = [];
       const caps: THREE.Mesh[] = [];
       this.eachMesh(floorNode, (m) => {
+        this.worldUV(m);
         const mat = m.material as THREE.MeshStandardMaterial;
         this.tuneMaterial(mat);
         if (mat.name === 'glass') this.glassShader(mat);
@@ -210,6 +260,7 @@ export class Campus {
       });
       const ground = get(`${block.id}_ground`);
       this.eachMesh(ground, (m) => {
+        this.worldUV(m);
         m.castShadow = true; m.receiveShadow = true;
         const mat = m.material as THREE.MeshStandardMaterial;
         this.tuneMaterial(mat);
@@ -218,7 +269,7 @@ export class Campus {
       this.root.add(ground);
       const roof = get(`${block.id}_roof`);
       roof.position.y = GH + NF * FH;
-      this.eachMesh(roof, (m) => { m.castShadow = true; m.receiveShadow = true; this.tuneMaterial(m.material as THREE.MeshStandardMaterial); });
+      this.eachMesh(roof, (m) => { this.worldUV(m); m.castShadow = true; m.receiveShadow = true; this.tuneMaterial(m.material as THREE.MeshStandardMaterial); });
       this.root.add(roof);
       // planters with creepers on selected floors
       const pl = get(`${block.id}_planter`);
@@ -248,14 +299,21 @@ export class Campus {
 
   private buildProps(scene: THREE.Object3D) {
     const dummy = new THREE.Object3D();
+    const anis = Math.min(8, this.world.renderer.capabilities.getMaxAnisotropy());
+    onLeafTexture(() => this.world.shadows());
+    const car = makeCar(); car.updateMatrixWorld(true);
+    const onRoad = (p: { x: number }) => p.x > 45.5;                       // everything on the road itself now belongs to Street.ts
     for (const kind of Object.keys(PROPS)) {
-      const node = scene.getObjectByName(kind);
-      const list = PROPS[kind];
+      const node = kind === 'car' ? car : scene.getObjectByName(kind);
+      const list = PROPS[kind].filter((p) => !onRoad(p) && !(kind === 'car' && p.x > 9 && p.x < 34 && Math.abs(p.y) < 5.2) && !(kind === 'bench' && p.x < SITE.garden[0] + 9.5));
       if (!node || !list?.length) continue;
-      if (kind === 'palm' || kind === 'tree') {
+      if (kind === 'tree') {
+        this.root.add(plant('shade', 2, list.flatMap((p) => [p.x, -p.y, p.s * 0.98]), leafMaterial()));
+        continue;
+      }
+      if (kind === 'palm') {
         // keep the modelled trunk, replace blob leaves with painted alpha foliage
-        const foliage = kind === 'palm' ? new THREE.InstancedMesh(makePalmGeometry(), palmMaterial(), list.length)
-          : new THREE.InstancedMesh(makeCrownGeometry(), crownMaterial(), list.length);
+        const foliage = new THREE.InstancedMesh(makePalmGeometry(), palmMaterial(), list.length);
         list.forEach((p, i) => {
           dummy.position.copy(toV(p.x, p.y)); dummy.rotation.set(0, p.r, 0); dummy.scale.setScalar(p.s); dummy.updateMatrix();
           foliage.setMatrixAt(i, dummy.matrix);
@@ -265,7 +323,7 @@ export class Campus {
       }
       this.eachMesh(node, (m) => {
         const mat = (m.material as THREE.MeshStandardMaterial);
-        if ((kind === 'palm' && mat.name !== 'trunk') || (kind === 'tree' && mat.name !== 'bark')) return;
+        if (kind === 'palm' && mat.name !== 'trunk') return;
         this.tuneMaterial(mat);
         const im = new THREE.InstancedMesh(m.geometry, mat, list.length);
         list.forEach((p, i) => {
@@ -284,6 +342,9 @@ export class Campus {
         if (kind === 'car') this.carMeshes.push(im);
       });
     }
+    this.street = new Street(car, scene.getObjectByName('lamp')!, (m) => this.tuneMaterial(m), (f, m, c = true) => tex(f, m, anis, c));
+    this.root.add(this.street.group);
+    this.world.onTick((dt) => { breeze.value += dt; this.street!.step(dt); this.garden?.tick(dt); });
     // a handful of real point lights near the entrance for night mood
     for (const [e, n] of [[40, -8], [40, 8], [27, 0], [-10, 0], [-28, 0]]) {
       const l = new THREE.PointLight(0xffc98a, 0, 26, 1.6);
@@ -436,6 +497,7 @@ export class Campus {
 
   setNight(n: number) {
     this.nightUniform.value = n;
+    this.street?.setNight(n); this.garden?.setNight(n);
     this.root.traverse((o) => {
       const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
       if (m && m.userData?.nightEmissive) {

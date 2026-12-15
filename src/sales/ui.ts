@@ -27,6 +27,7 @@ export interface SalesApi {
   stage: {
     opening(): Promise<void>; drone(): void; stopDrone(): void; walk(at: 'door' | 'balcony'): Promise<void>; leave(): void; light(night: boolean): void;
     cost(id: string): void; frame(): void;
+    lens(id: 'place' | 'amen' | 'sun', sel?: string): void; heatSun(): void; view(id: string, v?: number): Promise<void>; ar(): Promise<void>;
   };
 }
 let api: SalesApi;
@@ -355,8 +356,14 @@ const STEPS: Scene[] = [
     run: async () => { clear(); setRole('buyer'); api.stage.light(false); api.goCampus(); await api.stage.opening(); } },
   { t: () => tr('Fly through the project', 'ડ્રોનની જેમ પ્રોજેક્ટમાં ફરો', 'ड्रोन की तरह प्रोजेक्ट में घूमिए'), d: () => tr('The road, the gate, the garden and the real neighbourhood.', 'રોડ, ગેટ, ગાર્ડન અને આસપાસનો સાચો વિસ્તાર.', 'रोड, गेट, गार्डन और आस-पास का असली इलाक़ा।'),
     run: () => { clear(); api.stage.drone(); } },
+  { t: () => tr('The real neighbourhood, the real roads', 'સાચું લોકેશન, સાચા રસ્તા', 'असली लोकेशन, असली रास्ते'), d: () => tr('Metro, bullet train, school, hospital: the true route and time from the gate.', 'મેટ્રો, બુલેટ ટ્રેન, સ્કૂલ, હોસ્પિટલ: ગેટથી સાચો રસ્તો અને સમય.', 'मेट्रो, बुलेट ट्रेन, स्कूल, हॉस्पिटल: गेट से असली रास्ता और समय।'),
+    run: async (n) => { clear(); api.stage.lens('place'); await wait(4200); if (is(n)) api.stage.lens('place', 'bullet'); } },
   { t: () => tr('Pick a tower, a floor, a flat', 'ટાવર, માળ અને ફ્લેટ પસંદ કરો', 'टावर, मंज़िल और फ्लैट चुनिए'), d: () => tr('Green is free, orange is on hold, red is sold. Every buyer sees the same live stock.', 'લીલો ખાલી, નારંગી હોલ્ડ, લાલ વેચાયેલ. દરેકને એક જ લાઇવ સ્ટોક દેખાય.', 'हरा खाली, नारंगी होल्ड, लाल बिक चुका। सबको एक ही लाइव स्टॉक दिखता है।'),
     run: () => { clear(); api.selectTower('A', 9); } },
+  { t: () => tr('The view from every flat, on every floor', 'દરેક ફ્લેટમાંથી, દરેક માળેથી નજારો', 'हर फ्लैट से, हर मंज़िल से नज़ारा'), d: () => tr('Change the floor and the view changes, by day and by evening.', 'માળ બદલો એટલે નજારો બદલાય, દિવસે અને સાંજે.', 'मंज़िल बदलिए और नज़ारा बदल जाता है, दिन में और शाम को।'),
+    run: async (n) => { clear(); if (is(n)) await api.stage.view('A-1102', 0); } },
+  { t: () => tr('How much sun does each flat get?', 'કયા ફ્લેટમાં કેટલો તડકો?', 'किस फ्लैट में कितनी धूप?'), d: () => tr('Real sun for Surat, with the shadows of every tower around.', 'સુરતનો સાચો સૂર્ય, આજુબાજુના દરેક ટાવરના પડછાયા સાથે.', 'सूरत का असली सूर्य, आसपास के हर टावर की छाया के साथ।'),
+    run: async (n) => { clear(); api.stage.lens('sun'); await wait(7500); if (is(n)) api.stage.heatSun(); } },
   { t: () => tr('Walk inside the flat', 'ફ્લેટની અંદર ફરો', 'फ्लैट के अंदर घूमिए'), d: () => tr('The sample flat, room by room, on any phone.', 'સેમ્પલ ફ્લેટ, રૂમ પછી રૂમ, કોઈપણ ફોન પર.', 'सैंपल फ्लैट, एक-एक कमरा, किसी भी फ़ोन पर।'),
     run: async () => { clear(); await api.stage.walk('door'); } },
   { t: () => tr('See the view from the 14th floor', '14મા માળેથી નજારો જુઓ', '14वीं मंज़िल से नज़ारा देखिए'), d: () => tr('Buyers step onto the balcony before they visit the site.', 'ગ્રાહક સાઇટ પર આવે તે પહેલાં બાલ્કનીમાં ઊભા રહી શકે.', 'ग्राहक साइट पर आने से पहले बालकनी में खड़ा हो सकता है।'),
@@ -432,7 +439,7 @@ function nextStep(d: number) {
   const n = Math.max(0, Math.min(STEPS.length - 1, step + d));
   if (n === step) return;
   step = n;
-  document.body.classList.toggle('nopanel', n === 0 || n >= 11);      // whole-project scenes: nothing beside the towers
+  document.body.classList.toggle('nopanel', n === 0 || n >= 14);      // whole-project scenes: nothing beside the towers
   renderStep();
   void Promise.resolve(STEPS[n].run(n)).catch(() => undefined);
 }

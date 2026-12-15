@@ -1,15 +1,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { foliage } from './Trees';
+import { hedgeMesh } from './Street';
+import { IS_MOBILE } from './World';
 import data from '../data/landmarks.json';
 
-/**
- * Real neighbourhood details across the 100 ft road (placed from the 14th-floor balcony photos and Google Maps,
- * see scripts/add_landmarks.py): party-plot gates with domes, long tents, hedge-walled lawns, the netted
- * BMR box-cricket cage, the silos of the under-construction tower and the eucalyptus plantation.
- * Coordinates: x = east, z = south (metres from the plot centre), rot = rotation about +Y.
- */
-interface Prim { t: 'box' | 'cyl' | 'dome' | 'tent' | 'net'; x: number; z: number; y0: number; y1: number; w: number; d: number; rot: number; c: string }
+/** Party-plot gates, hedges, the box-cricket cage and Fourteen Point's portal, as measured in scripts/real_neighbours.py. x = east, z = south, rot about +Y. */
+interface Prim { t: 'box' | 'cyl' | 'dome' | 'tent' | 'net' | 'hedge'; x: number; z: number; y0: number; y1: number; w: number; d: number; rot: number; c: string }
 
 function colorize(g: THREE.BufferGeometry, hex: string) {
   const ng = g.index ? g.toNonIndexed() : g;
@@ -38,7 +34,7 @@ export function buildLandmarks() {
   const group = new THREE.Group();
   group.name = 'landmarks';
   const prims = data.prims as Prim[];
-  const solid = prims.filter((p) => p.t !== 'net').map(shape);
+  const solid = prims.filter((p) => p.t !== 'net' && p.t !== 'hedge').map(shape);
   const nets = prims.filter((p) => p.t === 'net').map(shape);
   const m = new THREE.Mesh(mergeGeometries(solid), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, color: 0xc9c6c0 }));
   m.castShadow = m.receiveShadow = true;
@@ -47,22 +43,6 @@ export function buildLandmarks() {
     const nm = new THREE.Mesh(mergeGeometries(nets), new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.38, roughness: 0.9, side: THREE.DoubleSide, depthWrite: false }));
     group.add(nm);
   }
-  // eucalyptus: slim pale trunk + tall narrow crown
-  const trunk = colorize(new THREE.CylinderGeometry(0.18, 0.28, 9, 5).translate(0, 4.5, 0), '#cfc6b4');
-  const crown = colorize(new THREE.IcosahedronGeometry(1.9, 1).scale(1, 2.4, 1).translate(0, 12.5, 0), '#55703f');
-  const crown2 = colorize(new THREE.IcosahedronGeometry(1.3, 0).scale(1, 1.8, 1).translate(0.8, 15.2, 0.4), '#647f48');
-  const tg = mergeGeometries([trunk, crown, crown2]);
-  const G = data.grove as number[];
-  const n = G.length / 3;
-  const im = new THREE.InstancedMesh(tg, foliage(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 })), n);
-  const mx = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), pos = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-  for (let i = 0; i < n; i++) {
-    const k = G[i * 3 + 2];
-    q.setFromAxisAngle(up, i * 2.399);
-    mx.compose(pos.set(G[i * 3], 0, G[i * 3 + 1]), q, s.set(k, k, k));
-    im.setMatrixAt(i, mx);
-  }
-  im.castShadow = true;
-  group.add(im);
+  for (const p of prims) if (p.t === 'hedge') { const h = hedgeMesh(p.w, p.y1, p.d, IS_MOBILE || Math.hypot(p.x, p.z) > 120); h.position.set(p.x, 0, p.z); h.rotation.y = p.rot; group.add(h); }
   return group;
 }
