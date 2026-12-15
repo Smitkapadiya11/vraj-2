@@ -6,6 +6,7 @@
 // leads, visits, brokers). Everything seeded here is SAMPLE data and is labelled as such in the UI.
 import { UNITS, UNIT_BY_ID, type Status, type Unit } from '../data/units';
 import { samplePrice } from './pricing';
+import { tx } from '../ui/i18n';
 
 export type Role = 'buyer' | 'broker' | 'builder';
 export type EvType = 'open' | 'wa' | 'hold' | 'release' | 'status' | 'visit' | 'register' | 'ai' | 'share' | 'price' | 'checkin' | 'checkout' | 'lead';
@@ -109,6 +110,12 @@ class SalesStore {
 
   constructor() {
     this.s = this.load() ?? seed();
+    // sample activity is relative to "today": yesterday's demo would show expired holds and zero views, so refresh it
+    // (the builder's own edits — statuses, prices, added partners — are kept)
+    if (new Date(this.s.seededAt).toDateString() !== new Date().toDateString()) {
+      const { status, prices, brokers } = this.s;
+      this.s = { ...seed(), status, prices, brokers: brokers?.length ? brokers : BROKERS };
+    }
     this.save();
     try { this.bc = new BroadcastChannel('pys-sales'); this.bc.onmessage = (e) => this.remote(e.data); } catch { /* old browser */ }
     addEventListener('storage', (e) => { if (e.key === KEY) this.remote({ why: 'storage' }); });
@@ -314,10 +321,10 @@ export function fmtLeft(ms: number) {
 }
 export function ago(t: number) {
   const d = Date.now() - t;
-  if (d < MIN) return 'just now';
-  if (d < HOUR) return `${Math.floor(d / MIN)} min ago`;
-  if (d < DAY) return `${Math.floor(d / HOUR)} h ago`;
-  return `${Math.floor(d / DAY)} d ago`;
+  if (d < MIN) return tx('just now', 'હમણાં', 'अभी');
+  if (d < HOUR) { const n = Math.floor(d / MIN); return tx(`${n} min ago`, `${n} મિનિટ પહેલાં`, `${n} मिनट पहले`); }
+  if (d < DAY) { const n = Math.floor(d / HOUR); return tx(`${n} h ago`, `${n} કલાક પહેલાં`, `${n} घंटे पहले`); }
+  const n = Math.floor(d / DAY); return tx(`${n} d ago`, `${n} દિવસ પહેલાં`, `${n} दिन पहले`);
 }
 
 // ------------------------------------------------------------------ live activity simulator (demo only)

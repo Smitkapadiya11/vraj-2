@@ -14,12 +14,14 @@ import { buildLandmarks } from './scene/Landmarks';
 import { PhotoOrbit, type Kind as PhotoKind } from './scene/PhotoOrbit';
 import { SITE, PROJECT, PLANS, GALLERY, SAMPLE_FLAT, PLAN_IMG } from './data/project';
 import { UNITS, UNIT_BY_ID, TOWERS, DIR_NAME, unitsOf, type Unit } from './data/units';
-import { t, setLang, getLang, onLang, type Lang } from './ui/i18n';
-import { L, DIR3, TAG3, room, ABOUT, HIGHLIGHTS3, AMENITIES3, SPECS_EXT3, SPECS_INT3, NEARBY3, TOUR3 } from './data/i18nContent';
+import { t, tx, sqft, typ, setLang, getLang, onLang, type Lang } from './ui/i18n';
+import { L, DIR3, TAG3, room, viewBit, PROJECT_NAME, PLACE, ADDRESS, CAT3, GAL3, ROLE3, ABOUT, HIGHLIGHTS3, AMENITIES3, SPECS_EXT3, SPECS_INT3, NEARBY3, TOUR3 } from './data/i18nContent';
 import { SITE_PHOTOS, SET_INFO, photoSrc, type SitePhoto } from './data/sitePhotos';
 import { icon } from './ui/icons';
 import { sales } from './sales/store';
-import { initSales, cardSalesHtml, bindCardSales, unitExtra, floorExtra, waRef, trackOpen } from './sales/ui';
+import { initSales, cardSalesHtml, cardActsHtml, bindCardSales, unitExtra, floorExtra, waRef, trackOpen, demoItems, startTour } from './sales/ui';
+import { lakhTxt } from './sales/pricing';
+import { saveOffline, offlineReady } from './offline';
 
 // ------------------------------------------------------------------ setup
 // Where .glb models are stored as hosted blobs (e.g. a sandboxed demo host), index.html maps their paths to blob urls.
@@ -29,7 +31,7 @@ const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySele
 const canvas = $<HTMLCanvasElement>('#c');
 const world = new World(canvas);
 const campus = new Campus(world);
-const ground = new Ground(world.renderer.capabilities.getMaxAnisotropy(), IS_MOBILE);
+const ground = new Ground(world.renderer.capabilities.getMaxAnisotropy(), IS_MOBILE, () => world.touch());
 world.scene.add(ground.group);
 const context = new Context();
 world.scene.add(context.group);
@@ -45,9 +47,9 @@ fetch(`./walk/photo/index.json?v=${__BUILD__}`).then((r) => (r.ok ? r.json() : {
 function openWalkPhotos(key: string, title: string) {
   const list = walkPhotos[key] || [];
   if (!list.length) return;
-  openModal(`<div class="eyebrow">📸 Photoreal view</div><h2>${title}</h2>
-    <div class="gal">${list.map((f) => `<figure data-s="./walk/photo/${f}"><img loading="lazy" src="./walk/photo/${f}" alt="${title}, photoreal view"></figure>`).join('')}</div>
-    <p class="note">Photoreal visualisation of this 3D sample flat (AI-enhanced from the walkthrough render). Finishes are indicative.</p>`);
+  openModal(`<h2>${title}</h2>
+    <div class="gal">${list.map((f) => `<figure data-s="./walk/photo/${f}"><img loading="lazy" src="./walk/photo/${f}" alt="${title}"></figure>`).join('')}</div>
+    <p class="note">${t('wRealNote')}</p>`);
   $('#sheet').querySelectorAll<HTMLElement>('figure').forEach((f) => (f.onclick = () => lightbox(f.dataset.s!, title)));
 }
 walk.hooks = {
@@ -55,16 +57,18 @@ walk.hooks = {
   onExit: () => closeOverlayMode(),
   hasPhoto: (id) => !!(PHOTO_KEY[id] && walkPhotos[PHOTO_KEY[id]]?.length),
   openPhoto: (id, title) => openWalkPhotos(PHOTO_KEY[id], title),
-  enquireHref: () => waLink(undefined, ' I just walked through the Vraj Platinum sample flat in 3D and would like details.'),
+  enquireHref: () => waLink(undefined, tx(' I just walked through the sample flat in 3D.', ' મેં હમણાં જ સેમ્પલ ફ્લેટ 3Dમાં જોયો.', ' मैंने अभी सैंपल फ्लैट 3D में देखा।')),
   t: (k) => ({ realNote: t('wRealNote'), back3d: t('wBack3d'), loadFail: t('wLoadFail'), retry: t('wRetry'), clickLook: t('wClickLook'), rooms: t('wRooms'), balcony: t('wBalcony'), entrance: t('wEntrance'), exit: t('close'), enquire: t('enquire'), photo: t('wPhoto'),
-    loading: t('walkLoading'), hintDesk: t('wHintDesk'), hintTouch: t('wHintTouch'), title: `${t('walkTitle')} · Type A` }[k]),
+    loading: t('walkLoading'), hintDesk: t('wHintDesk'), hintTouch: t('wHintTouch'), title: `${t('sampleFlat')}, ${typ('A')}` }[k]),
 };
 // Photoreal HD walk-in: the 19 sample-flat photographs, stepped through like a game; the 3D model stays one tap away
 const photoWalk = new PhotoWalk();
 photoWalk.hooks = {
   onExit: () => closeOverlayMode(),
   on3D: () => { photoWalk.close(); open3DWalk(); },
-  enquireHref: () => waLink(undefined, ' I just walked through the Vraj Platinum sample flat and would like details.'),
+  enquireHref: () => waLink(undefined, tx(' I just walked through the sample flat online.', ' મેં હમણાં જ સેમ્પલ ફ્લેટ ઓનલાઇન જોયો.', ' मैंने अभी सैंपल फ्लैट ऑनलाइन देखा।')),
+  roomName: room,
+  viewName: viewBit,
 };
 const realView = new RealView(world);
 // photoreal orbit (pre-rendered Cycles frames); falls back to live 3D when the renders aren't deployed
@@ -83,7 +87,7 @@ orbit.onHover = (id, x, y) => {
   if (!id) { ptip.classList.add('hidden'); return; }
   const u = UNIT_BY_ID.get(id);
   if (!u) return;
-  ptip.innerHTML = `<b>${u.id}</b> · ${t('floor')} ${u.floor} · <span class="dot ${u.status}"></span>${t(u.status)}`;
+  ptip.innerHTML = `<b>${u.id}</b>, ${t('floor')} ${u.floor} <span class="dot ${u.status}"></span> ${t(u.status)}`;
   ptip.style.transform = `translate(${x + 14}px, ${y + 14}px)`;
   ptip.classList.remove('hidden');
 };
@@ -109,49 +113,122 @@ const shortlist = new Set<string>(JSON.parse(safeGet('vp-short') || '[]'));
 function safeGet(k: string) { try { return localStorage.getItem(k); } catch { return null; } }
 function safeSet(k: string, v: string) { try { localStorage.setItem(k, v); } catch { /* ignore */ } }
 
-const CAMPUS_POS = toV(165, -205, 125), CAMPUS_TARGET = new THREE.Vector3(0, 18, 0);
+const MORNING = World.morningHour(12), EVENING = 19.6;      // first light rakes across the road and garden faces; dusk lights the windows
+const narrow = () => innerWidth <= 900;
+const CAMPUS_TARGET = new THREE.Vector3(2, 20, 0);
+const CAMPUS_POS = IS_MOBILE && innerWidth < innerHeight ? new THREE.Vector3(182, 92, 138) : new THREE.Vector3(150, 66, 116);
+const CLEAR = IS_MOBILE ? 118 : 92;      // metres around the camera kept free of neighbouring buildings while a tower is open
 const GH = SITE.groundH, FH = SITE.floorH, NF = SITE.floors;
 const fmtINR = (n: number) => '₹' + Math.round(n).toLocaleString('en-IN');
-const lakh = (n: number) => '₹' + (n / 1e5).toFixed(2) + ' L';
+const lakh = (n: number) => lakhTxt(n / 1e5);
 const fmtHour = (h: number) => { const H = Math.floor(h), m = Math.round((h - H) * 60); const hh = ((H + 11) % 12) + 1; return `${hh}:${String(m).padStart(2, '0')} ${H < 12 ? 'AM' : 'PM'}`; };
 
 // ------------------------------------------------------------------ loader / intro
-const ldBar = $('#ldBar'), ldText = $('#ldText'), enterBtn = $('#enterBtn');
-ldText.textContent = t('loading');
-enterBtn.textContent = t('enter');
-world.camera.position.copy(toV(600, -700, 420));
+const ldText = $('#ldText'), enterBtn = $('#enterBtn');
+const elev = (window as unknown as { __elev?: (p: number) => void }).__elev ?? (() => undefined);
+const HOLD = new URLSearchParams(location.search).has('present');   // presenter link: wait on the title screen until the speaker is ready
+world.camera.position.copy(CAMPUS_POS);
 world.controls.target.copy(CAMPUS_TARGET);
-
-campus.load((p) => (ldBar.style.width = `${Math.round(p * 92)}%`)).then(() => {
-  ldBar.style.width = '100%';
+let loaded = false, failed = false;
+function ldLine() {
+  ldText.textContent = failed ? tx('The 3D model did not load. Check the connection and reload.', '3D મોડેલ લોડ ન થયું. ઇન્ટરનેટ તપાસી પેજ ફરી ખોલો.', '3D मॉडल लोड नहीं हुआ। इंटरनेट जाँचकर पेज फिर खोलें।')
+    : loaded ? tx('6 towers, 336 homes, Sarthana, Surat', '6 ટાવર, 336 ઘર, સરથાણા, સુરત', '6 टावर, 336 घर, सरथाणा, सूरत') : t('loading');
+  enterBtn.textContent = failed ? t('wRetry') : t('enter');
+}
+campus.load((p) => elev(p * 0.94)).then(() => {
+  loaded = true;
+  elev(1);
   campus.setNight(world.night);
   buildTowerLabels();
   enterBtn.classList.add('on');
-  ldText.textContent = '6 towers · 336 homes · G+14';
-  if (IS_MOBILE) enterBtn.focus();
-  // deep link
+  ldLine();
   const startFromHash = location.hash.length > 2;
-  enterBtn.onclick = () => enter(startFromHash);
-  setTimeout(() => { if (!entered) enter(startFromHash); }, 6000);
+  enterBtn.onclick = () => { if (!HOLD) { enter(startFromHash); return; } entered = true; $('#loader').classList.add('done'); startTour(); };
+  if (!HOLD) setTimeout(() => { if (!entered) enter(startFromHash); }, 4500);
 }).catch((e) => {
   console.error(e);
-  ldText.textContent = 'Could not load 3D models. Please refresh.';
+  failed = true; ldLine();
+  enterBtn.classList.add('on');
+  enterBtn.onclick = () => location.reload();
 });
 
 let entered = false;
 async function enter(fromHash: boolean) {
   if (entered) return;
   entered = true;
-  $('#loader').classList.add('done');
-  if (fromHash) { route(); return; }
-  await world.flyTo(CAMPUS_POS, CAMPUS_TARGET, 3.6, 'power2.inOut');
-  if (!safeGet('vp-guided')) showGuide(); else hint(t('tapTower'));
+  if (fromHash) { $('#loader').classList.add('done'); document.body.classList.remove('opening'); route(); return; }
+  await opening();
+  if (S.mode !== 'campus' || S.tower || touring) return;
+  if (!safeGet('vp-guided') && !document.body.classList.contains('presenting')) showGuide(); else hint(t('tapTower'));
 }
+
+/** The opening: an empty plot at first light, then six towers build themselves floor by floor while the camera rises to meet them. */
+let opener: gsap.core.Timeline | null = null;
+function opening() {
+  const ttl = $('#title');
+  ttl.querySelector('b')!.textContent = L(PROJECT_NAME);
+  ttl.querySelector('span')!.textContent = tx('6 towers, 14 floors, 336 homes in Sarthana, Surat', '6 ટાવર, 14 માળ, 336 ઘર, સરથાણા, સુરત', '6 टावर, 14 मंज़िलें, 336 घर, सरथाणा, सूरत');
+  document.body.classList.add('opening');
+  world.stopFlight();
+  opener?.kill();
+  const from = new THREE.Vector3(60, 6.5, 112), fromT = new THREE.Vector3(8, 19, 4);      // standing on the 100 ft road
+  world.camera.position.copy(from); world.controls.target.copy(fromT);
+  world.controls.enabled = false;
+  frameView(true);
+  return new Promise<void>((res) => {
+    const end = () => {
+      removeEventListener('pointerdown', skip); removeEventListener('keydown', skip);
+      opener = null;
+      campus.settle();
+      world.camera.position.copy(CAMPUS_POS); world.controls.target.copy(CAMPUS_TARGET);
+      world.controls.enabled = !touring;
+      gsap.set(ttl, { opacity: 0 });
+      document.body.classList.remove('opening');
+      lastInteract = Date.now();
+      frameView();
+      res();
+    };
+    const skip = () => { if (opener && opener.time() > 0.8) { opener.kill(); end(); } };
+    $('#loader').classList.add('done');
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { end(); return; }
+    const k = { r: 0, c: 0 };
+    campus.rise(0);
+    opener = gsap.timeline({ onComplete: end })
+      .to(k, { r: 1, duration: 4.6, ease: 'none', onUpdate: () => campus.rise(k.r) }, 0.5)
+      .to(k, { c: 1, duration: 6.2, ease: 'power2.inOut', onUpdate: () => {
+        // rise in an arc around the corner of the site
+        const a = k.c;
+        world.camera.position.lerpVectors(from, CAMPUS_POS, a);
+        world.camera.position.y += Math.sin(a * Math.PI) * 12;
+        world.controls.target.lerpVectors(fromT, CAMPUS_TARGET, a);
+        world.camera.lookAt(world.controls.target);
+      } }, 0.2)
+      .fromTo(ttl, { opacity: 0, y: 26 }, { opacity: 1, y: 0, duration: 1.1, ease: 'power3.out' }, 2.5)
+      .to(ttl, { opacity: 0, duration: 0.6 }, 5.9);
+    addEventListener('pointerdown', skip); addEventListener('keydown', skip);
+  });
+}
+
+/** keep the towers in the middle of the space that the panels leave free */
+function frameView(center = false) {
+  let dx = 0, dy = 0;
+  if (!center && !touring && !opener && (S.mode === 'campus' || S.mode === 'tower' || S.mode === 'unit')) {
+    const open = (q: string) => { const e = $(q); if (q === '#ctx' && document.body.classList.contains('nopanel')) return null; return !e.classList.contains('hidden') && !e.classList.contains('min') ? e : null; };
+    const c = open('#ctx'), k = open('#card');
+    const show = document.body.classList.contains('presenting');
+    if (innerHeight <= 520 && innerWidth <= 1000) { if (c || k) dx = -Math.min(330, innerWidth * 0.44) / 2; }
+    else if (narrow()) { const h = (k ?? c)?.offsetHeight ?? 0; if (h) dy = -(h + 10) / 2; }
+    else dx = ((c ? 360 : 0) - (k ? 388 : 0)) / 2;
+    if (show) { dy = Math.min(dy, 0) - innerHeight * 0.08; if (document.getElementById('finale') && !narrow()) dx = -innerWidth * 0.12; }
+  }
+  world.shift(dx, dy);
+}
+addEventListener('resize', () => frameView());
 
 // ------------------------------------------------------------------ chrome (mobile-first: one bottom tab bar)
 function activeTab() {
   if (touring) return 'drone';
-  if (S.mode === 'balcony' || walk.active || photoWalk.active) return 'balcony';
+  if (S.mode === 'balcony' || S.mode === 'interior') return 'balcony';
   if ($('#modal').classList.contains('on')) return modalTab;
   // desktop keeps the panel open as part of exploring: Flats lights up only once the visitor picks homes
   return ctxOpen && (IS_MOBILE || homesPicked || !!S.tower) ? 'homes' : 'explore';
@@ -160,30 +237,34 @@ let modalTab = '';
 function renderTabs() {
   const tabs: [string, string, string, () => void][] = [
     ['explore', 'cube', t('tabExplore'), () => { closeModal(); stopTour(); homesPicked = false; goCampus(); if (IS_MOBILE && ctxOpen) setCtxOpen(false); else renderTabs(); }],
+    ['homes', 'building', t('tabHomes'), () => { stopTour(); if ($('#modal').classList.contains('on')) closeModal(); if (S.mode === 'balcony' || S.mode === 'interior') closeOverlayMode(); const lit = activeTab() === 'homes'; homesPicked = !lit; setCtxOpen(!lit); }],
+    ['balcony', 'door', t('tabBalcony'), () => { closeModal(); openWalk('door'); }],
     ['drone', 'drone', t('tabDrone'), () => { closeModal(); droneTour(); }],
-    ['balcony', 'home', t('tabBalcony'), () => { closeModal(); openWalk('door'); }],
-    ['homes', 'home', t('tabHomes'), () => { stopTour(); if ($('#modal').classList.contains('on')) closeModal(); if (S.mode === 'balcony') { exitBalcony(); } const lit = activeTab() === 'homes'; homesPicked = !lit; setCtxOpen(!lit); }],
     ['more', 'menu', t('tabMore'), () => { stopTour(); openMore(); }],
   ];
   const el = $('#tabs');
   const on = activeTab();
-  el.innerHTML = tabs.map(([k, ic, lb]) => `<button data-k="${k}" class="${k === on ? 'on' : ''}">${icon(ic)}<span>${lb}</span></button>`).join('');
+  el.innerHTML = tabs.map(([k, ic, lb]) => `<button data-k="${k}" class="${k === on ? 'on' : ''}" ${k === on ? 'aria-current="true"' : ''}>${icon(ic)}<span>${lb}</span></button>`).join('');
   el.querySelectorAll<HTMLElement>('button').forEach((b, i) => (b.onclick = () => { $('#guide').classList.add('hidden'); tabs[i][3](); }));
   $('#enqTop').innerHTML = `${icon('wa')}<span>${t('enquire')}</span>`;
-  $('#tourSkip').textContent = '■ ' + t('stopTour');
+  $('#enqTop').setAttribute('aria-label', t('enquire'));
+  $('#tourSkip').innerHTML = `${icon('stop')}${t('stopTour')}`;
 }
 $('#enqTop').onclick = () => openEnquiry();
-const langSel = $<HTMLSelectElement>('#lang');
-langSel.value = getLang();
-langSel.onchange = () => setLang(langSel.value as Lang);
-onLang(() => { if (TOUR) for (const id in TOUR) TOUR[id].label = t(`room_${id}` as Parameters<typeof t>[0]); renderAll(); });
+function renderBrand() {
+  $('.brand b').textContent = L(PROJECT_NAME);
+  $('.brand small').textContent = L(PLACE);
+  $('#lang').querySelectorAll<HTMLElement>('button').forEach((b) => { const on = b.dataset.l === getLang(); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+}
+$('#lang').querySelectorAll<HTMLElement>('button').forEach((b) => (b.onclick = () => setLang(b.dataset.l as Lang)));
+onLang(() => { if (TOUR) for (const id in TOUR) TOUR[id].label = t(`room_${id}` as Parameters<typeof t>[0]); if ($('#modal').classList.contains('on')) closeModal(); if (!$('#guide').classList.contains('hidden')) showGuide(); renderAll(); });
 
 // two small floating controls: day/night and reset
 function renderDock() {
   const d = $('#dock');
   d.innerHTML = `<button class="fab" id="dayNight" title="${t('dayNight')}" aria-label="${t('dayNight')}">${icon(world.night > 0.5 ? 'sun' : 'moon')}</button>
     <button class="fab" id="resetCam" title="${t('reset')}" aria-label="${t('reset')}">${icon('reset')}</button>
-    <button class="fab" id="helpBtn" title="${t('howTo')}" aria-label="${t('howTo')}">${icon('help')}</button>`;
+    <button class="fab hide-m" id="helpBtn" title="${t('howTo')}" aria-label="${t('howTo')}">${icon('help')}</button>`;
   if (photoActive()) {
     const ic: Record<PhotoKind, string> = { day: 'sun', sunset: 'sun', night: 'moon' };
     $('#dayNight').innerHTML = icon(ic[orbit.kind]) + (orbit.kind === 'sunset' ? '<i class="sunsetdot"></i>' : '');
@@ -198,12 +279,12 @@ function renderDock() {
     return;
   }
   $('#dayNight').onclick = () => {
-    const target = world.night > 0.5 ? 10 : 19.6;
+    const target = world.night > 0.5 ? MORNING : EVENING;
     const o = { h: world.hour };
-    gsap.to(o, { h: target, duration: 1.8, ease: 'power2.inOut', onUpdate: () => setHour(o.h, false), onComplete: () => renderDock() });
+    gsap.to(o, { h: target, duration: 2.6, ease: 'power2.inOut', onUpdate: () => setHour(o.h, false), onComplete: () => renderDock() });
   };
   $('#resetCam').onclick = () => { stopTour(); if (S.mode === 'interior') { if (walk.active) walk.place('door'); else interior.overview(); } else if (S.mode === 'balcony') closeOverlayMode(); else goCampus(); };
-  $('#helpBtn').onclick = () => showGuide();
+  $('#helpBtn').onclick = () => { closeModal(); showGuide(); };
   d.classList.toggle('hidden', S.mode === 'balcony');
 }
 function setHour(h: number, rerender = true) {
@@ -216,6 +297,7 @@ function setHour(h: number, rerender = true) {
   if (hr && Math.abs(+hr.value - h) > 0.01) hr.value = String(h);
   if (rerender && (world.night > 0.5) !== nightShown) renderDock();
   nightShown = world.night > 0.5;
+  document.body.classList.toggle('night', nightShown);   // the interface follows the light: platinum by day, ink after dark
 }
 let nightShown = false;
 
@@ -239,7 +321,7 @@ function toast(msg: string) {
 // ------------------------------------------------------------------ context panel
 const towerInfo = (tw: string) => {
   const us = unitsOf(tw);
-  const types = [...new Set(us.map((u) => u.type))].join(' · ');
+  const types = [...new Set(us.map((u) => u.type))].join(', ');
   return { avail: us.filter((u) => u.status === 'available').length, total: us.length, types };
 };
 let ctxOpen = !IS_MOBILE;
@@ -249,33 +331,43 @@ function setCtxOpen(v: boolean) {
   c.style.transform = ''; c.style.opacity = '';   // CSS transition only: inline styles would pin the panel open
   c.classList.toggle('min', !v);
   renderTabs();
+  frameView();
 }
 function ctxHandle() {
   const c = $('#ctx');
   c.querySelectorAll('.ctx-min').forEach((x) => x.remove());
   const h = document.createElement('button');
   h.className = 'ctx-min'; h.setAttribute('aria-label', t('close'));
-  h.innerHTML = '<i></i>';
+  h.innerHTML = icon('back');
   h.onclick = () => setCtxOpen(false);
   c.prepend(h);
   c.classList.toggle('min', !ctxOpen);
 }
+for (const id of ['#ctx', '#card']) {
+  const el = $(id);
+  let y0 = 0, x0 = 0;
+  el.addEventListener('touchstart', (e) => { y0 = el.scrollTop <= 0 ? e.touches[0].clientY : 0; x0 = e.touches[0].clientX; }, { passive: true });
+  el.addEventListener('touchend', (e) => {
+    const p = e.changedTouches[0];
+    if (!y0 || !narrow() || p.clientY - y0 < 70 || Math.abs(p.clientX - x0) > 60) return;
+    if (id === '#ctx') setCtxOpen(false); else document.getElementById('cardX')?.click();
+  }, { passive: true });
+}
 function renderCtx() {
-  queueMicrotask(ctxHandle);
+  queueMicrotask(() => { ctxHandle(); frameView(); });
   const c = $('#ctx');
   c.classList.remove('hidden');
   if (S.mode === 'balcony' || S.mode === 'interior') { c.classList.add('hidden'); return; }
   if (!S.tower) {
     const av = UNITS.filter((u) => u.status === 'available').length;
     c.innerHTML = `
-      <div class="eyebrow">${PROJECT.tagline}</div>
-      <h2>Vraj Platinum</h2>
-      <div class="muted sub-m" style="font-size:13px">${PROJECT.subline} · Sarthana, Surat</div>
-      <div class="stat-row"><span><b>6</b> towers</span><span><b>G+14</b></span><span><b>336</b> homes</span><span><b>${av}</b> ${t('available').toLowerCase()}</span></div>
+      <h2>${L(PROJECT_NAME)}</h2>
+      <div class="muted sub-m">${tx('2 BHK homes on the 100 ft Sarthana–Gadhpur Road', 'સરથાણા-ગઢપુર 100 ફૂટ રોડ પર 2 BHK ઘર', 'सरथाणा-गढ़पुर 100 फुट रोड पर 2 BHK घर')}</div>
+      <div class="facts"><div><b>6</b><span>${t('towersW')}</span></div><div><b>14</b><span>${tx('floors', 'માળ', 'मंज़िलें')}</span></div><div><b>336</b><span>${t('homesW')}</span></div><div><b>${av}</b><span>${t('available')}</span></div></div>
       <div id="ctx-body">
-        <div class="eyebrow step-l" style="margin-top:12px">${t('chooseTower')}</div>
-        <div class="tower-grid">${TOWERS.map((tw) => { const i = towerInfo(tw); return `<button class="tower-card" data-t="${tw}"><b>${tw}</b><span class="ty">${t('type')} ${i.types.replace(/ · /g, '+')}</span><br><span><span class="dot available"></span> ${i.avail}/${i.total}</span></button>`; }).join('')}</div>
-        <div class="legend"><span><i class="dot available"></i>${t('available')}</span><span><i class="dot hold"></i>${t('hold')}</span><span><i class="dot sold"></i>${t('sold')}</span>${PROJECT.commercial.demoInventory ? '<span style="opacity:.7">· demo availability</span>' : ''}</div>
+        <div class="step-l">${t('chooseTower')}</div>
+        <div class="tower-grid">${TOWERS.map((tw) => { const i = towerInfo(tw); return `<button class="tower-card" data-t="${tw}" aria-label="${t('tower')} ${tw}"><b>${tw}</b><i class="fillbar" style="--v:${(i.avail / i.total) * 100}%"></i><span>${i.avail} ${tx('free', 'ખાલી', 'खाली')}</span><span class="ty">${t('type')} ${i.types}</span></button>`; }).join('')}</div>
+        ${PROJECT.commercial.demoInventory ? `<div class="legend">${tx('Availability shown is sample data', 'ઉપલબ્ધતા નમૂના માટે છે', 'उपलब्धता नमूने के लिए है')}</div>` : ''}
       </div>`;
     c.querySelectorAll<HTMLElement>('.tower-card').forEach((b) => (b.onclick = () => selectTower(b.dataset.t!)));
     return;
@@ -283,27 +375,30 @@ function renderCtx() {
   const tw = S.tower;
   const i = towerInfo(tw);
   const floors = Array.from({ length: NF }, (_, k) => NF - k);
+  const legend = `<div class="legend"><span><i class="dot available"></i>${t('available')}</span><span><i class="dot hold"></i>${t('hold')}</span><span><i class="dot sold"></i>${t('sold')}</span></div>`;
   c.innerHTML = `
-    <div class="crumbs"><button id="crCampus">${t('campus')}</button> › <span>${t('tower')} ${tw}</span>${S.floor ? ` › <span>${t('floor')} ${S.floor}</span>` : ''}</div>
-    <h2>${t('tower')} ${tw}</h2>
-    <div class="stat-row"><span><b>G+14</b></span><span>Type <b>${i.types}</b></span><span><b>${i.avail}</b>/${i.total} ${t('available').toLowerCase()}</span></div>
+    <div class="crumbs"><button id="crCampus">${tx('All towers', 'બધા ટાવર', 'सभी टावर')}</button>${S.floor ? ` › <button id="crTower">${t('tower')} ${tw}</button>` : ''}</div>
+    <h2>${t('tower')} ${tw}${S.floor ? `, ${t('floor')} ${S.floor}` : ''}</h2>
+    <div class="stat-row"><span>${t('type')} <b>${i.types}</b></span><span><b>${i.avail}</b> / ${i.total} ${t('available')}</span></div>
     <div id="ctx-body">
-    ${S.floor ? `<div class="eyebrow step-l" style="margin-top:12px">${t('chooseFlat')} · ${t('floor')} ${S.floor}</div>
+    ${S.floor ? `<div class="step-l">${t('chooseFlat')}</div>
       <div class="unit-list">${unitsOf(tw, S.floor).map((u) => `
         <button class="unit-item ${u.id === S.unit ? 'on' : ''}" data-u="${u.id}">
-          <i class="dot ${u.status}"></i>
-          <div><b>${u.id}</b><small>Type ${u.type} · ${u.roomArea} sq ft · ${L(DIR3[u.facing])} · ${L(TAG3[u.tag])}${unitExtra(u)}</small></div>
-          <span class="muted" style="font-size:12px">${t(u.status)}</span>
+          <b>${u.id}</b><span class="st"><i class="dot ${u.status}"></i>${t(u.status)}</span>
+          <small>${unitExtra(u)} · ${sqft(u.roomArea)}<br>${L(TAG3[u.tag])}</small>
         </button>`).join('')}</div>` : ''}
-    <div class="eyebrow step-l" style="margin-top:16px">${S.floor ? t('floor') : t('chooseFloor')}</div>
-    <div class="floor-list">${floors.map((f) => `<button class="floor-row ${f === S.floor ? 'on' : ''}" data-f="${f}"><span class="n">${f}</span><span class="u">${unitsOf(tw, f).map((u) => `<i style="background:${'#' + STATUS_COLOR[u.status].toString(16).padStart(6, '0')}"></i>`).join('')}</span>${floorExtra(tw, f)}</button>`).join('')}</div>
-    <div class="legend"><span><i class="dot available"></i>${t('available')}</span><span><i class="dot hold"></i>${t('hold')}</span><span><i class="dot sold"></i>${t('sold')}</span></div>
+    <div class="step-l">${S.floor ? t('floorsRange') : t('chooseFloor')}</div>
+    <div class="floor-list">${floors.map((f) => `<button class="floor-row ${f === S.floor ? 'on' : ''}" data-f="${f}" aria-label="${t('floor')} ${f}"><span class="n">${f}</span><span class="u">${unitsOf(tw, f).map((u) => `<i class="dot ${u.status}"></i>`).join('')}</span>${floorExtra(tw, f)}</button>`).join('')}</div>
+    ${legend}
     </div>`;
+  const ct = document.getElementById('crTower'); if (ct) ct.onclick = () => selectTower(tw);
   $('#crCampus').onclick = () => goCampus();
   c.querySelectorAll<HTMLElement>('.floor-row').forEach((b) => (b.onclick = () => selectFloor(+b.dataset.f!)));
   c.querySelectorAll<HTMLElement>('.unit-item').forEach((b) => (b.onclick = () => selectUnit(b.dataset.u!)));
   const on = c.querySelector('.unit-item.on') || c.querySelector('.floor-row.on');
-  if (on && !IS_MOBILE) on.scrollIntoView({ block: 'nearest' });
+  if (on) {
+    if (narrow()) c.querySelectorAll<HTMLElement>('.unit-item.on, .floor-row.on').forEach((e) => { const p = e.parentElement!; p.scrollLeft = e.offsetLeft - p.offsetLeft - (p.clientWidth - e.offsetWidth) / 2; });
+  }
 }
 
 // ------------------------------------------------------------------ unit card
@@ -312,33 +407,36 @@ function renderCard() {
   const u = S.unit ? UNIT_BY_ID.get(S.unit) : null;
   if (!u || S.mode === 'balcony' || S.mode === 'interior') { c.classList.add('hidden'); return; }
   c.classList.remove('hidden');
-  if (IS_MOBILE) $('#ctx').classList.add('hidden');
+  if (narrow()) $('#ctx').classList.add('hidden');
+  const P = PLANS[u.type], baths = P.rooms.filter((r) => r.kind === 'toilet').length, balc = P.rooms.some((r) => r.kind === 'balcony');
+  c.scrollTop = 0;
   c.innerHTML = `
-    <button class="x" id="cardX" aria-label="${t('close')}">×</button>
-    <div class="hero" style="background-image:url(${PLAN_IMG[u.type]})"><span class="badge"><i class="dot ${u.status}"></i>${t(u.status)}</span></div>
+    <button class="x" id="cardX" aria-label="${t('close')}">${icon('x')}</button>
+    <div class="hero" id="cardHero" style="background-image:url(${PLAN_IMG[u.type]})"></div>
     <div class="body">
-      <div class="eyebrow">${t('tower')} ${u.tower} · ${t('floor')} ${u.floor}</div>
-      <h3>${u.id} <span class="badge" style="font-family:var(--sans);font-size:11.5px;vertical-align:middle"><i class="dot ${u.status}"></i>${t(u.status)}</span></h3>
-      <div class="muted" style="font-size:13px;margin-top:4px">${t('bhk')} · ${PLANS[u.type].label} · ${L(TAG3[u.tag])}</div>
-      <div class="kv">
-        <div><small>${t('roomArea')}</small><b>${u.roomArea} sq ft</b><small>${u.roomAreaM2} m²</small></div>
-        <div><small>${t('facing')}</small><b>${L(DIR3[u.facing])}</b><small>${u.flat.views.map((v) => L(DIR3[v.dir])).join(' + ')} ${t('views')}</small></div>
-        <div><small>${t('height')}</small><b>${u.heightM.toFixed(1)} m</b><small>${t('floor')} ${u.floor} of 14</small></div>
-        <div><small>${t('type')}</small><b>2 BHK · ${u.type}</b><small>${PLANS[u.type].rooms.filter((r) => r.kind === 'toilet').length} toilets${PLANS[u.type].rooms.some((r) => r.kind === 'balcony') ? ' · balcony' : ''}</small></div>
-      </div>
+      <div class="muted">${t('tower')} ${u.tower}, ${t('floor')} ${u.floor}</div>
+      <h3>${u.id} <span class="badge"><i class="dot ${u.status}"></i>${t(u.status)}</span></h3>
       ${cardSalesHtml(u)}
       <div class="actions">
-        <button class="btn primary wide" id="aTour">${icon('eye')}${t('walkthrough')}</button>
-        ${u.tower === 'A' || u.tower === 'B' ? `<button class="btn wide" id="aBal">${icon('img')}${t('balcony14')}</button>` : ''}
+        <button class="btn primary wide big" id="aTour">${icon('door')}${t('walkthrough')}</button>
+        ${u.tower === 'A' || u.tower === 'B' ? `<button class="btn wide" id="aBal">${icon('eye')}${t('balcony14')}</button>` : ''}
         <button class="btn" id="aPlan">${icon('plan')}${t('floorPlan')}</button>
-        <button class="btn" id="aCost">${icon('calc')}${t('costSheet')}</button>
         <button class="btn" id="a3d">${icon('cube')}${t('interior3d')}</button>
+        <button class="btn" id="aCost">${icon('calc')}${t('costSheet')}</button>
         <button class="btn" id="aShare">${icon('share')}${t('share')}</button>
         <a class="btn wide wa" id="aWa" href="${waLink(u)}" target="_blank" rel="noopener">${icon('wa')}${t('whatsapp')}</a>
       </div>
+      ${cardActsHtml(u)}
+      <div class="kv">
+        <div><small>${t('roomArea')}</small><b>${sqft(u.roomArea)}</b><small>${u.roomAreaM2} ${tx('sq m', 'ચો. મીટર', 'वर्ग मीटर')}</small></div>
+        <div><small>${t('facing')}</small><b>${L(DIR3[u.facing])}</b><small>${L(TAG3[u.tag])}</small></div>
+        <div><small>${t('height')}</small><b>${u.heightM.toFixed(0)} ${tx('m', 'મીટર', 'मीटर')}</b><small>${tx(`Floor ${u.floor} of 14`, `14માંથી ${u.floor}મો માળ`, `14 में से ${u.floor}वीं मंज़िल`)}</small></div>
+        <div><small>${t('type')}</small><b>2 BHK, ${u.type}</b><small>${baths} ${tx('toilets', 'ટોઇલેટ', 'टॉयलेट')}${balc ? `, ${tx('balcony', 'બાલ્કની', 'बालकनी')}` : ''}</small></div>
+      </div>
     </div>`;
+  $('#cardHero').onclick = () => lightbox(PLAN_IMG[u.type], `${typ(u.type)}, ${t('floorPlan')}`);
   bindCardSales(u);
-  $('#cardX').onclick = () => { trackOpen(null); S.unit = null; S.mode = 'tower'; refreshFloor(); orbit.focus(null); syncPhoto(); renderCard(); renderCtx(); syncHash(); };
+  $('#cardX').onclick = () => { trackOpen(null); if (S.tower) selectTower(S.tower, S.floor); };
   const ab = document.getElementById('aBal');
   if (ab) ab.onclick = () => openWalk('balcony');
   $('#aTour').onclick = () => openWalk('door');
@@ -347,13 +445,15 @@ function renderCard() {
   $('#aCost').onclick = () => openCost(u);
   $('#aShare').onclick = async () => {
     const url = location.href;
-    try { if (navigator.share) await navigator.share({ title: `Vraj Platinum ${u.id}`, url }); else { await navigator.clipboard.writeText(url); toast(t('copied')); } } catch { /* cancelled */ }
+    try { if (navigator.share) await navigator.share({ title: `${L(PROJECT_NAME)} ${u.id}`, url }); else { await navigator.clipboard.writeText(url); toast(t('copied')); } } catch { /* cancelled */ }
   };
 }
 function waLink(u?: Unit, extra = '') {
   const msg = u
-    ? `Hello, I am interested in Vraj Platinum flat ${u.id} (Tower ${u.tower}, Floor ${u.floor}, 2 BHK Type ${u.type}). Please share price & availability.${extra}`
-    : `Hello, I would like details of Vraj Platinum, Sarthana (2 BHK).${extra}`;
+    ? tx(`Hello, I am interested in Vraj Platinum flat ${u.id} (Tower ${u.tower}, Floor ${u.floor}, 2 BHK Type ${u.type}). Please share price and availability.`,
+      `નમસ્તે, મને વ્રજ પ્લેટિનમના ફ્લેટ ${u.id} (ટાવર ${u.tower}, માળ ${u.floor}, 2 BHK ટાઇપ ${u.type})માં રસ છે. કિંમત અને ઉપલબ્ધતા જણાવશો.`,
+      `नमस्ते, मुझे व्रज प्लैटिनम के फ्लैट ${u.id} (टावर ${u.tower}, मंज़िल ${u.floor}, 2 BHK टाइप ${u.type}) में रुचि है। कृपया कीमत और उपलब्धता बताएँ।`) + extra
+    : tx('Hello, I would like details of Vraj Platinum, Sarthana (2 BHK).', 'નમસ્તે, મને વ્રજ પ્લેટિનમ, સરથાણા (2 BHK)ની વિગતો જોઈએ છે.', 'नमस्ते, मुझे व्रज प्लैटिनम, सरथाणा (2 BHK) की जानकारी चाहिए।') + extra;
   const ref = waRef();
   return `https://wa.me/${PROJECT.phone.replace('+', '')}?text=${encodeURIComponent(msg + ref)}`;
 }
@@ -365,11 +465,10 @@ function towerCam(tw: string, floor?: number | null) {
   if (out.lengthSq() < 0.01) out.set(1, 0, 0);
   const side = new THREE.Vector3(-out.z, 0, out.x);
   const fy = floor ? GH + floor * FH : 26;
-  const dist = floor ? (IS_MOBILE ? 52 : 40) : (IS_MOBILE ? 120 : 92);
+  const dist = floor ? (IS_MOBILE ? 52 : 40) : (IS_MOBILE ? 128 : 92);
   const pos = new THREE.Vector3(c.x, 0, c.z).addScaledVector(out, dist).addScaledVector(side, dist * 0.45);
   pos.y = floor ? fy + (IS_MOBILE ? 34 : 26) : 58;
   const target = new THREE.Vector3(c.x, floor ? fy - 2 : 22, c.z);
-  if (IS_MOBILE) target.y -= floor ? 6 : 10; // leave room for bottom sheet
   return { pos, target };
 }
 function goCampus() {
@@ -389,11 +488,13 @@ function goCampus() {
 function selectTower(tw: string, floor: number | null = null) {
   stopTour();
   if (!ctxOpen) setCtxOpen(true);
+  $('#ctx').scrollTop = 0;
   realView.close();
   context.clear.value = 40;
   if (S.mode === 'balcony') exitBalcony();
   if (S.mode === 'interior') closeInside();
   Object.assign(S, { mode: 'tower', tower: tw, floor, unit: null });
+  context.clear.value = CLEAR;
   const best = floor ?? null;
   campus.slice(best ? tw : null, best);
   refreshFloor();
@@ -401,11 +502,11 @@ function selectTower(tw: string, floor: number | null = null) {
   else { const { pos, target } = towerCam(tw, floor); world.flyTo(pos, target, 2.0); }
   renderAll();
   syncHash();
-  if (!floor) hint(`${t('floor')} → ${t('units')}`);
 }
 function selectFloor(f: number) {
   if (!S.tower) return;
   S.floor = f; S.unit = null; S.mode = 'tower';
+  $('#ctx').scrollTop = 0;
   campus.slice(S.tower, f);
   refreshFloor();
   if (!photoActive()) { const { pos, target } = towerCam(S.tower, f); world.flyTo(pos, target, 1.4, 'power2.inOut'); }
@@ -422,6 +523,7 @@ function selectUnit(id: string) {
     campus.slice(u.tower, u.floor);
   }
   S.unit = id; S.mode = 'unit';
+  context.clear.value = CLEAR;
   trackOpen(id);
   refreshFloor();
   if (photoActive()) {
@@ -438,7 +540,6 @@ function selectUnit(id: string) {
   const dir = pos.clone().sub(c).setY(0).normalize();
   const p = c.clone().addScaledVector(dir, IS_MOBILE ? 50 : 42).setY(c.y + (IS_MOBILE ? 44 : 30));
   const tg = c.clone();
-  if (!IS_MOBILE) { const side = new THREE.Vector3(-dir.z, 0, dir.x); tg.addScaledVector(side, -8); } else tg.y -= 10;
   world.flyTo(p, tg, 1.4);
   renderCtx(); renderCard(); rebuildUnitLabels(); syncHash();
 }
@@ -451,7 +552,8 @@ const BALCONY = { src: IS_MOBILE ? './site/pano/vp360_A14_m.jpg' : './site/pano/
 const BAL_UNIT = UNITS.find((u) => u.tower === BALCONY.tower && u.floor === BALCONY.floor && u.flat.views.some((v) => v.dir === 'E'))!;
 let balReturn: { unit: string | null; tower: string | null; floor: number | null } | null = null;
 let TOUR: Record<string, TourNode> | null = null;
-const tourReady = fetch(`./site/tour/tour.json?v=${__BUILD__}`).then((r) => (r.ok ? r.json() : null)).then((j) => {
+let tourJob: Promise<Record<string, TourNode> | null> | undefined;
+const tourReady = () => (tourJob ??= fetch(`./site/tour/tour.json?v=${__BUILD__}`).then((r) => (r.ok ? r.json() : null)).then((j) => {
   if (!j) return null;
   const rel = (x: string) => (x && x.startsWith('/') ? '.' + x : x);   // relative, so it also works inside a sandboxed host
   const base = rel(IS_MOBILE ? j.mobileBase : j.base);
@@ -463,7 +565,7 @@ const tourReady = fetch(`./site/tour/tour.json?v=${__BUILD__}`).then((r) => (r.o
   // warm the first image so the balcony opens instantly
   new Image().src = TOUR.balcony?.thumb ?? '';
   return TOUR;
-}).catch(() => null);
+}).catch(() => null));
 let tourAt = 'balcony';
 realView.onNode = (id) => { tourAt = id; if (S.mode === 'balcony') { renderHud(); syncHash(); } };
 async function openBalconyView(start = 'balcony') {
@@ -490,7 +592,7 @@ async function openBalconyView(start = 'balcony') {
   }
   $('#balFade').classList.add('white');
   await new Promise((r) => setTimeout(r, 250));
-  const tour = await tourReady;
+  const tour = await tourReady();
   orbit.close();
   if (tour && tour[start]) await realView.openTour(tour, start);
   else await realView.open(BALCONY.src, 'sphere');
@@ -517,10 +619,13 @@ async function openWalk(at: 'door' | 'balcony' = 'door') {
   closeModal();
   S.mode = 'interior';
   renderAll();
+  world.paused = true;      // the photographs cover the whole screen: nothing to draw behind them
+  syncHash();
   await photoWalk.open(at);
   syncHash();
 }
 async function open3DWalk(at: 'door' | 'balcony' = 'door') {
+  world.paused = false;
   stopTour();
   closeModal();
   S.mode = 'interior';
@@ -529,23 +634,27 @@ async function open3DWalk(at: 'door' | 'balcony' = 'door') {
   syncHash();
 }
 async function openInterior(type: 'A' | 'B' | 'C') {
-  if (type === 'A') return openWalk();
   stopTour();
   if (S.mode === 'balcony') exitBalcony();
   S.mode = 'interior';
   renderAll();
   renderHud(type);
-  await interior.open(type);
+  hint(tx('Opening the 3D plan…', '3D પ્લાન ખુલી રહ્યો છે…', '3D प्लान खुल रहा है…'), 20000);
+  try { await interior.open(type); } catch { hint(t('wLoadFail')); setTimeout(() => closeOverlayMode(), 1600); return; }
   if (S.mode !== 'interior') return;
   hint(t('dragHint'));
 }
 function closeOverlayMode() {
+  world.paused = false;
+  world.touch();
   if (photoWalk.active) {
     photoWalk.close();
     if (!walk.active) {
+      walk.leaveImmersive();      // phones: give back portrait and leave full screen
       closeInside();
       S.mode = S.unit ? 'unit' : S.tower ? 'tower' : 'campus';
       renderAll(); syncHash();
+      setTimeout(() => { world.resize(); frameView(); }, 350);
       return;
     }
   }
@@ -576,12 +685,12 @@ function renderHud(type?: string, progress?: number) {
     const tn = realView.tour ? realView.tour.nodes : null;
     const cur = realView.tour?.cur ?? 'balcony';
     const rooms = tn ? Object.values(tn).map((n) => `<button class="rchip${n.id === cur ? ' on' : ''}" data-node="${n.id}">${n.label}</button>`).join('') : '';
-    h.innerHTML = `<div><div class="eyebrow">${cur === 'balcony' ? `📷 ${t('balcony14')}` : `🏠 ${t('demoFlat')}`}</div><h3>${cur === 'balcony' ? t('balconyAB') : tn?.[cur]?.label ?? ''}</h3>
+    h.innerHTML = `<div><div class="eyebrow">${cur === 'balcony' ? t('balcony14') : t('demoFlat')}</div><h3>${cur === 'balcony' ? t('balconyAB') : tn?.[cur]?.label ?? ''}</h3>
       <small>${cur === 'balcony' ? t('balconyNote') : t('demoNote')}</small>
       ${rooms ? `<div class="rchips">${rooms}</div>` : ''}</div>
-      <button class="btn sm exitb" id="hudX" aria-label="${t('exitView')}">✕ ${t('close')}</button>`;
+      <button class="btn sm exitb" id="hudX" aria-label="${t('exitView')}">${icon('x')}${t('close')}</button>`;
     h.querySelectorAll<HTMLElement>('[data-node]').forEach((b) => (b.onclick = () => realView.goNode(b.dataset.node!)));
-    chips.innerHTML = `<button class="chip" id="gyro">📱 ${t('movePhone')}</button>`;
+    chips.innerHTML = `<button class="chip" id="gyro">${t('movePhone')}</button>`;
     const gy = document.getElementById('gyro');
     if (gy) gy.onclick = async () => { const ok = await realView.enableGyro(); gy.classList.toggle('on', ok); toast(ok ? t('movePhone') : t('gyroNo')); };
     $('#hudX').onclick = () => closeOverlayMode();
@@ -597,9 +706,8 @@ function renderHud(type?: string, progress?: number) {
     const P = PLANS[ty];
     h.classList.remove('hidden');
     chips.classList.remove('hidden');
-    h.innerHTML = `<div><div class="eyebrow">${t('interior3d')} · ${P.label}</div><h3>2 BHK · ${Math.round(P.rooms.reduce((s, r) => s + (r.ft ? r.ft[0] * r.ft[1] : 0), 0))} sq ft</h3>
-      <small>Furnished in the palette of the actual Vraj Platinum sample flat</small></div>
-      <button class="btn sm exitb" id="hudX">✕ ${t('close')}</button>`;
+    h.innerHTML = `<div><div class="eyebrow">${t('interior3d')}, ${typ(ty)}</div><h3>2 BHK, ${sqft(Math.round(P.rooms.reduce((s, r) => s + (r.ft ? r.ft[0] * r.ft[1] : 0), 0)))}</h3></div>
+      <button class="btn sm exitb" id="hudX">${icon('x')}${t('close')}</button>`;
     chips.innerHTML = `<button class="chip on" id="ov">${t('overview')}</button>` + P.rooms.filter((r) => r.dim).map((r) => `<button class="chip" data-r="${r.id}">${room(r.name)}</button>`).join('');
     chips.querySelectorAll<HTMLElement>('[data-r]').forEach((b) => (b.onclick = () => {
       chips.querySelectorAll('.chip').forEach((x) => x.classList.remove('on'));
@@ -619,8 +727,8 @@ function renderHud(type?: string, progress?: number) {
 let touring = false;
 type Key = { p: [number, number, number]; t: [number, number, number]; c: number };
 const TOUR_KEYS: Key[] = [
-  { p: [330, 170, 250], t: [0, 20, 0], c: 0 },        // high over the party plot, the whole project
-  { p: [190, 95, 120], t: [10, 24, 0], c: 0 },
+  { p: [CAMPUS_POS.x, CAMPUS_POS.y, CAMPUS_POS.z], t: [CAMPUS_TARGET.x, CAMPUS_TARGET.y, CAMPUS_TARGET.z], c: 0 },   // straight from what the visitor is looking at
+  { p: [138, 52, 84], t: [12, 22, 0], c: 0 },
   { p: [110, 34, 46], t: [40, 10, 0], c: 1 },          // descend to the 100 ft road
   { p: [82, 11, 12], t: [42, 6, 0], c: 1 },            // entrance gate & signage
   { p: [64, 12, 0], t: [10, 12, 0], c: 2 },            // line up with the gap between towers A and B
@@ -632,7 +740,8 @@ const TOUR_KEYS: Key[] = [
   { p: [-240, 150, 40], t: [0, 20, 0], c: 5 },         // wide orbit: creek, neighbourhood, skyline
   { p: [-200, 160, -220], t: [0, 18, 0], c: 5 },
   { p: [40, 170, -330], t: [0, 18, 0], c: 5 },
-  { p: [165, 125, -205], t: [0, 18, 0], c: 0 },        // settle on the overview
+  { p: [190, 120, -120], t: [4, 20, 0], c: 0 },
+  { p: [CAMPUS_POS.x, CAMPUS_POS.y, CAMPUS_POS.z], t: [CAMPUS_TARGET.x, CAMPUS_TARGET.y, CAMPUS_TARGET.z], c: 0 },   // settle on the overview
 ];
 let tourTween: gsap.core.Tween | null = null;
 // constant cruising speed with gentle acceleration over the first/last 6 %
@@ -647,6 +756,8 @@ async function droneTour() {
   renderAll();
   syncHash();
   touring = true;
+  opener?.progress(1);
+  frameView();
   syncPhoto();
   document.body.classList.add('touring');
   world.controls.enabled = false;
@@ -665,7 +776,7 @@ async function droneTour() {
   const total = seg.reduce((x, y) => x + y, 0);
   const cum = [0]; seg.forEach((d) => cum.push(cum[cum.length - 1] + d));
   // bring the camera onto the start of the path first
-  await world.flyTo(P.getPoint(0), T.getPoint(0), 2.4, 'power2.inOut');
+  await world.flyTo(P.getPoint(0), T.getPoint(0), world.camera.position.distanceTo(P.getPoint(0)) < 4 ? 0.2 : 2.2, 'power2.inOut');
   if (!touring) return;
   const cap = $('#tourCap'), bar = $('#tourBar');
   cap.classList.remove('hidden'); $('.tourui').classList.remove('hidden');
@@ -703,7 +814,8 @@ function stopTour() {
   $('.tourui').classList.add('hidden');
   lastInteract = Date.now();
   renderTabs();
-  hint(t('tapTower'));
+  frameView();
+  if (!document.body.classList.contains('presenting')) hint(t('tapTower'));
 }
 canvas.addEventListener('pointerdown', () => { if (touring) stopTour(); });
 $('#tourSkip').onclick = () => stopTour();
@@ -726,7 +838,7 @@ function buildTowerLabels() {
 function updateTowerLabelText() {
   for (const l of towerLabels) {
     const i = towerInfo(l.tw);
-    (l.el.querySelector('small') as HTMLElement).textContent = `Type ${i.types} · ${i.avail} ${t('available').toLowerCase()}`;
+    (l.el.querySelector('small') as HTMLElement).textContent = `${i.avail} ${tx('flats free', 'ફ્લેટ ખાલી', 'फ्लैट खाली')}`;
   }
 }
 const unitLabelEls: { el: HTMLElement; pos: THREE.Vector3 }[] = [];
@@ -754,7 +866,7 @@ function placeTowers(show: boolean) {
   for (const l of towerLabels) {
     pv.copy(l.pos).project(world.camera);
     const x = (pv.x * 0.5 + 0.5) * w, y = (-pv.y * 0.5 + 0.5) * h;
-    const on = show && pv.z < 1 && x > -40 && x < w + 40 && y > 40 && y < h - 60;
+    const on = show && pv.z < 1 && x > -40 && x < w + 40 && y > 60 && y < h - 60;
     l.el.style.display = on ? '' : 'none';
     if (on) pts.push({ el: l.el, x, y });
   }
@@ -797,7 +909,7 @@ world.onTick(() => {
       p.el.style.transform = `translate(${ax}%,${ay}%) translate(${p.x}px, ${p.y}px)`;
     }
   };
-  placeTowers(S.mode === 'campus' && entered);
+  placeTowers(S.mode === 'campus' && entered && !opener);
   place(unitLabelEls, !(IS_MOBILE && S.unit), -50, -50);
   if (S.mode !== 'balcony') {
     const cmp = document.getElementById('cmpN')?.parentElement;
@@ -808,7 +920,7 @@ world.onTick(() => {
     }
   }
   // gentle idle drift on campus overview
-  if (S.mode === 'campus' && entered && Date.now() - lastInteract > 9000) {
+  if (S.mode === 'campus' && entered && Date.now() - lastInteract > 9000 && !opener && !touring && Date.now() - lastInteract < 180000) {
     world.controls.autoRotate = true;
     world.controls.autoRotateSpeed = 0.35;
   } else world.controls.autoRotate = false;
@@ -849,21 +961,26 @@ function pick(x: number, y: number): { unit?: string; tower?: string } | null {
 }
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
-    if ($('#modal').classList.contains('on')) closeModal();
+    const lb = document.querySelector('.lightbox');
+    if (lb) lb.remove();
+    else if ($('#modal').classList.contains('on')) closeModal();
+    else if (photoWalk.active || walk.active) return;      // the walkthrough handles its own keys
     else if (S.mode === 'balcony' || S.mode === 'interior') closeOverlayMode();
-    else if (S.unit) { S.unit = null; S.mode = 'tower'; refreshFloor(); renderAll(); }
+    else if (S.unit && S.tower) selectTower(S.tower, S.floor);
     else if (S.tower) goCampus();
   }
-  if (S.tower && S.floor && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && S.mode !== 'balcony') {
+  if (S.tower && S.floor && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && (S.mode === 'tower' || S.mode === 'unit') && !(e.target as HTMLElement)?.closest?.('input,select,textarea') && !$('#modal').classList.contains('on')) {
+    e.preventDefault();
     selectFloor(THREE.MathUtils.clamp(S.floor + (e.key === 'ArrowUp' ? 1 : -1), 1, NF));
   }
 });
 
 // ------------------------------------------------------------------ modals
 function openModal(html: string) {
-  $('#sheet').innerHTML = `<button class="x" id="mX" aria-label="${t('close')}">×</button>` + html;
+  $('#sheet').innerHTML = `<button class="x" id="mX" aria-label="${t('close')}">${icon('x')}</button>` + html;
   $('#modal').classList.add('on');
   $('#mX').onclick = closeModal;
+  $('#sheet').scrollTop = 0;
   renderTabs();
   gsap.fromTo('#sheet', { y: 24, opacity: 0 }, { y: 0, opacity: 1, duration: 0.45, ease: 'power3.out' });
 }
@@ -883,122 +1000,119 @@ function lightbox(src: string, cap = '') {
   d.onclick = (e) => { if ((e.target as HTMLElement).tagName !== 'VIDEO') d.remove(); };
   document.body.appendChild(d);
 }
-function photoCaption(p: SitePhoto) { return `${L(SET_INFO[p.set])} · 23 Nov 2026`; }
+function photoCaption(p: SitePhoto) { return `${L(SET_INFO[p.set])}, ${tx('23 Nov 2026', '23 નવેમ્બર 2026', '23 नवंबर 2026')}`; }
 
 function openGallery(cat = 'site') {
   const siteLbl = t('siteToday');
   const cats = ['site', 'All', ...new Set(GALLERY.map((g) => g.cat))];
   const items = cat === 'site'
     ? SITE_PHOTOS.map((p) => ({ src: photoSrc(p), thumb: photoSrc(p, true), title: photoCaption(p), video: !!p.video }))
-    : GALLERY.filter((g) => cat === 'All' || g.cat === cat).map((g) => ({ src: g.src, thumb: g.src, title: g.title, video: false }));
-  openModal(`<div class="eyebrow">Vraj Platinum</div><h2>${t('gallery')}</h2>
-    <div class="tabs">${cats.map((c) => `<button class="chip ${c === cat ? 'on' : ''}" data-c="${c}">${c === 'site' ? '📷 ' + siteLbl : c}</button>`).join('')}</div>
-    <div class="grid-g">${items.map((g) => `<figure data-s="${g.src}" data-t="${g.title}"><img loading="lazy" src="${g.thumb}" alt="${g.title}">${g.video ? '<span class="play">▶</span>' : ''}<figcaption>${g.title}</figcaption></figure>`).join('')}</div>
-    <p class="note">${cat === 'site' ? 'Actual photographs and clips taken on site, 23 November 2026.' : 'Artist’s impressions from the official Vraj Platinum brochure.'}</p>`);
+    : GALLERY.filter((g) => cat === 'All' || g.cat === cat).map((g) => ({ src: g.src, thumb: g.src, title: L(GAL3[g.title] ?? g.title), video: false }));
+  openModal(`<h2>${t('gallery')}</h2>
+    <div class="tabs">${cats.map((c) => `<button class="chip ${c === cat ? 'on' : ''}" data-c="${c}">${c === 'site' ? siteLbl : L(CAT3[c] ?? c)}</button>`).join('')}</div>
+    <div class="grid-g">${items.map((g) => `<figure data-s="${g.src}" data-t="${g.title}"><img loading="lazy" src="${g.thumb}" alt="${g.title}">${g.video ? `<span class="play">${icon('play')}</span>` : ''}<figcaption><span>${g.title}</span></figcaption></figure>`).join('')}</div>
+    <p class="note">${cat === 'site' ? tx('Photographs and clips taken on site on 23 November 2026.', '23 નવેમ્બર 2026ના રોજ સાઇટ પર લીધેલા ફોટા અને વીડિયો.', '23 नवंबर 2026 को साइट पर लिए गए फ़ोटो और वीडियो।') : tx('Artist’s impressions from the Vraj Platinum brochure.', 'વ્રજ પ્લેટિનમ બ્રોશરનાં કલાકારની કલ્પનાનાં ચિત્રો.', 'व्रज प्लैटिनम ब्रोशर के कलाकार की कल्पना के चित्र।')}</p>`);
   $('#sheet').querySelectorAll<HTMLElement>('[data-c]').forEach((b) => (b.onclick = () => openGallery(b.dataset.c!)));
   $('#sheet').querySelectorAll<HTMLElement>('figure').forEach((f) => (f.onclick = () => lightbox(f.dataset.s!, f.dataset.t)));
 }
 
 function openSampleFlat() {
-  openModal(`<div class="eyebrow">${t('actualPhotos')}</div><h2>${t('sampleFlat')}</h2>
+  openModal(`<h2>${t('sampleFlat')}</h2>
     <div class="sf">
       <video src="${SAMPLE_FLAT.video}" poster="${SAMPLE_FLAT.poster}" controls playsinline autoplay muted loop preload="metadata"></video>
       <div class="thumbs">${SAMPLE_FLAT.stills.map((s) => `<img loading="lazy" src="${s}" alt="Sample flat">`).join('')}</div>
     </div>
-    <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">
-      <button class="btn primary" id="sf3d">${icon('cube')}${t('walkIn')} · Type A</button>
-      <button class="btn" data-ty="B">${t('interior3d')} · Type B</button>
-      <button class="btn" data-ty="C">${t('interior3d')} · Type C</button>
-      <a class="btn" href="${waLink(undefined, ' I would like to visit the sample flat.')}" target="_blank" rel="noopener">${icon('wa')}Book a site visit</a>
+    <div class="rowb">
+      <button class="btn primary" id="sf3d">${icon('door')}${t('walkthrough')}</button>
+      ${['A', 'B', 'C'].map((k) => `<button class="btn" data-ty="${k}">${icon('cube')}${t('interior3d')} ${k}</button>`).join('')}
+      <a class="btn" href="${waLink(undefined, tx(' I would like to visit the sample flat.', ' મારે સેમ્પલ ફ્લેટ જોવા આવવું છે.', ' मैं सैंपल फ्लैट देखने आना चाहता हूँ।'))}" target="_blank" rel="noopener">${icon('wa')}${tx('Book a site visit', 'સાઇટ વિઝિટ બુક કરો', 'साइट विज़िट बुक करें')}</a>
     </div>
-    <p class="note">Video recorded at the Vraj Platinum sample flat, Sarthana. The 3D interiors use the same finishes: white large-format tiles, burnt-orange upholstery, oak slat TV wall, black granite kitchen.</p>`);
+    <p class="note">${tx('Video recorded in the Vraj Platinum sample flat, Sarthana. The 3D interiors use the same finishes.', 'સરથાણા ખાતે વ્રજ પ્લેટિનમના સેમ્પલ ફ્લેટમાં ઉતારેલો વીડિયો. 3D ઇન્ટિરિયરમાં એ જ ફિનિશ છે.', 'सरथाणा में व्रज प्लैटिनम के सैंपल फ्लैट में बना वीडियो। 3D इंटीरियर में वही फ़िनिश है।')}</p>`);
   $('#sheet').querySelectorAll<HTMLImageElement>('.thumbs img').forEach((i) => (i.onclick = () => lightbox(i.src, t('sampleFlat'))));
-  $('#sf3d').onclick = () => { closeModal(); openInterior('A'); };
+  $('#sf3d').onclick = () => { closeModal(); openWalk(); };
   $('#sheet').querySelectorAll<HTMLElement>('[data-ty]').forEach((b) => (b.onclick = () => { closeModal(); openInterior(b.dataset.ty as 'A' | 'B' | 'C'); }));
 }
 
 function openLocation() {
-  openModal(`<div class="eyebrow">${t('location')}</div><h2>Sarthana, Surat</h2>
+  openModal(`<h2>${L(PLACE)}</h2>
     <div class="loc">
       <div><img src="./img/location-map.jpg" alt="Location map" style="cursor:zoom-in" id="locImg">
-        <p class="note">${PROJECT.address}<br>${PROJECT.addressGu}</p>
-        <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <p style="margin:12px 0 0">${L(ADDRESS)}</p>
+        <div class="rowb">
           <a class="btn primary" href="${PROJECT.mapsUrl}" target="_blank" rel="noopener">${icon('pin')}${t('directions')}</a>
           <a class="btn" href="tel:${PROJECT.phone}">${icon('phone')}${PROJECT.phoneDisplay}</a>
-          <button class="btn" id="locAerial">${icon('eye')}Aerial view in 3D</button>
-          <button class="btn" id="locGps">${icon('pin')}How far am I?</button>
+          <button class="btn" id="locAerial">${icon('eye')}${tx('See from above', 'ઉપરથી જુઓ', 'ऊपर से देखें')}</button>
+          <button class="btn" id="locGps">${icon('pin')}${tx('How far am I?', 'હું કેટલો દૂર છું?', 'मैं कितनी दूर हूँ?')}</button>
         </div><p class="note" id="gpsOut"></p></div>
-      <div><div class="eyebrow" style="margin-bottom:10px">${t('nearby')}</div>
+      <div><div class="sub-h" style="margin-top:0">${t('nearby')}</div>
         <div class="nearby">${NEARBY3.map((n) => `<div><span>${L(n.t)}</span><small>${L(n.note)}</small></div>`).join('')}</div>
-        <p class="note">Landmarks as marked on the brochure’s location map. The 3D scene sits on live satellite imagery of the actual plot (21.2318° N, 72.9137° E).</p></div>
+        <p class="note">${tx('Landmarks as marked on the brochure’s location map.', 'બ્રોશરના લોકેશન મેપ મુજબનાં સ્થળો.', 'ब्रोशर के लोकेशन मैप के अनुसार स्थान।')}</p></div>
     </div>`);
-  $('#locImg').onclick = () => lightbox('./img/location-map.jpg', 'Location map · Vraj Platinum');
+  $('#locImg').onclick = () => lightbox('./img/location-map.jpg', t('location'));
   $('#locGps').onclick = () => {
     const out = $('#gpsOut');
-    if (!navigator.geolocation) { out.textContent = 'Location is not available in this browser.'; return; }
-    out.textContent = 'Finding you…';
+    if (!navigator.geolocation) { out.textContent = tx('This browser cannot share your location.', 'આ બ્રાઉઝર લોકેશન આપી શકતું નથી.', 'यह ब्राउज़र लोकेशन नहीं दे सकता।'); return; }
+    out.textContent = tx('Finding you…', 'તમારું લોકેશન શોધી રહ્યા છીએ…', 'आपकी लोकेशन खोज रहे हैं…');
     navigator.geolocation.getCurrentPosition((p) => {
       const R = 6371, toR = Math.PI / 180, la1 = p.coords.latitude * toR, la2 = SITE.geo.lat * toR;
       const dla = la2 - la1, dlo = (SITE.geo.lng - p.coords.longitude) * toR;
       const a = Math.sin(dla / 2) ** 2 + Math.cos(la1) * Math.cos(la2) * Math.sin(dlo / 2) ** 2;
       const km = 2 * R * Math.asin(Math.sqrt(a));
-      const brg = (Math.atan2(Math.sin(dlo) * Math.cos(la2), Math.cos(la1) * Math.sin(la2) - Math.sin(la1) * Math.cos(la2) * Math.cos(dlo)) / toR + 360) % 360;
-      const names = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
-      out.innerHTML = `Vraj Platinum is <b>${km < 1 ? Math.round(km * 1000) + ' m' : km.toFixed(1) + ' km'}</b> to the ${names[Math.round(brg / 45) % 8]} of you (straight line). <a href="https://www.google.com/maps/dir/?api=1&origin=${p.coords.latitude},${p.coords.longitude}&destination=${SITE.geo.lat},${SITE.geo.lng}" target="_blank" rel="noopener">Route in Google Maps ↗</a>`;
-    }, () => { out.textContent = 'Location permission was not granted.'; }, { enableHighAccuracy: true, timeout: 10000 });
+      const d = km < 1 ? `${Math.round(km * 1000)} ${tx('m', 'મીટર', 'मीटर')}` : `${km.toFixed(1)} ${tx('km', 'કિમી', 'किमी')}`;
+      out.innerHTML = `${tx(`Vraj Platinum is <b>${d}</b> from you in a straight line.`, `વ્રજ પ્લેટિનમ તમારાથી સીધી લીટીમાં <b>${d}</b> દૂર છે.`, `व्रज प्लैटिनम आपसे सीधी रेखा में <b>${d}</b> दूर है।`)} <a href="https://www.google.com/maps/dir/?api=1&origin=${p.coords.latitude},${p.coords.longitude}&destination=${SITE.geo.lat},${SITE.geo.lng}" target="_blank" rel="noopener">${t('directions')}</a>`;
+    }, () => { out.textContent = tx('Allow location access to see the distance.', 'અંતર જોવા લોકેશનની મંજૂરી આપો.', 'दूरी देखने के लिए लोकेशन की अनुमति दें।'); }, { enableHighAccuracy: true, timeout: 10000 });
   };
   $('#locAerial').onclick = () => { closeModal(); goCampus(); world.flyTo(toV(-120, -260, 520), new THREE.Vector3(0, 0, 0), 3); };
 }
 
 function openSpecs() {
-  openModal(`<div class="eyebrow">Vraj Platinum</div><h2>${t('specs')}</h2>
-    <p style="max-width:70ch;line-height:1.6;margin:0 0 16px">${L(ABOUT)}</p>
-    <div class="stat-row" style="margin-bottom:12px"><span><b>6</b> ${t('towersW')}</span><span><b>G+14</b></span><span><b>336</b> ${t('homesW')}</span><span><b>3</b> ${t('planTypes')}</span><span><b>650 · 655 · 641</b> sq ft</span></div>
-    <div class="eyebrow" style="margin:6px 0 10px">${t('highlights')}</div>
-    <div class="amen">${HIGHLIGHTS3.map((h) => `<div>${icon('sun')}${L(h)}</div>`).join('')}</div>
-    <div class="eyebrow" style="margin:22px 0 10px">${t('amenities')}</div>
+  openModal(`<h2>${t('specs')}</h2>
+    <p style="max-width:68ch;font-size:16.5px;line-height:1.6;margin:0 0 14px">${L(ABOUT)}</p>
+    <div class="sub-h">${t('highlights')}</div>
+    <div class="amen">${HIGHLIGHTS3.map((h) => `<div>${icon('building')}${L(h)}</div>`).join('')}</div>
+    <div class="sub-h">${t('amenities')}</div>
     <div class="amen">${AMENITIES3.map((a) => `<div>${icon(a.icon)}${L(a.t)}</div>`).join('')}</div>
-    <div class="cols" style="margin-top:22px">
-      <div><div class="eyebrow">${t('external')}</div>${SPECS_EXT3.map(([k, v]) => `<div class="spec"><b>${L(k)}</b><span>${L(v)}</span></div>`).join('')}</div>
-      <div><div class="eyebrow">${t('internal')}</div>${SPECS_INT3.map(([k, v]) => `<div class="spec"><b>${L(k)}</b><span>${L(v)}</span></div>`).join('')}</div>
+    <div class="cols">
+      <div><div class="sub-h">${t('external')}</div>${SPECS_EXT3.map(([k, v]) => `<div class="spec"><b>${L(k)}</b><span>${L(v)}</span></div>`).join('')}</div>
+      <div><div class="sub-h">${t('internal')}</div>${SPECS_INT3.map(([k, v]) => `<div class="spec"><b>${L(k)}</b><span>${L(v)}</span></div>`).join('')}</div>
     </div>
-    <div class="eyebrow" style="margin:22px 0 10px">Team</div>
-    <div class="amen">${PROJECT.team.map((m) => `<div><span><small class="muted">${m.role}</small><br><b>${m.name}</b></span></div>`).join('')}</div>
-    <p class="note">Specifications translated from the Gujarati brochure. The developer may change specifications, plans and amenities; the final agreement prevails.</p>`);
+    <div class="sub-h">${tx('Team', 'ટીમ', 'टीम')}</div>
+    <div class="amen">${PROJECT.team.map((m) => `<div><span><small class="muted">${L(ROLE3[m.role] ?? m.role)}</small><br><b>${m.name}</b></span></div>`).join('')}</div>
+    <p class="note">${tx('As per the Vraj Platinum brochure. The developer may change specifications, plans and amenities; the final agreement prevails.', 'વ્રજ પ્લેટિનમ બ્રોશર મુજબ. ડેવલપર સ્પેસિફિકેશન, પ્લાન અને સુવિધાઓમાં ફેરફાર કરી શકે છે; અંતિમ કરાર માન્ય ગણાશે.', 'व्रज प्लैटिनम ब्रोशर के अनुसार। डेवलपर स्पेसिफिकेशन, प्लान और सुविधाओं में बदलाव कर सकता है; अंतिम एग्रीमेंट मान्य होगा।')}</p>`);
 }
 
 function openPlan(u: Unit) {
   const P = PLANS[u.type];
-  openModal(`<div class="eyebrow">${u.id} · ${P.label}</div><h2>${t('floorPlan')}</h2>
+  openModal(`<h2>${t('floorPlan')}, ${typ(u.type)}</h2>
     <div class="cols"><div><img src="${PLAN_IMG[u.type]}" style="width:100%;border-radius:14px;background:#fff;cursor:zoom-in" id="planImg" alt="Plan"></div>
-    <div><div class="eyebrow" style="margin-bottom:8px">${t('rooms')}</div>
-      ${P.rooms.filter((r) => r.dim).map((r) => `<div class="spec"><b>${room(r.name)}</b><span>${r.dim} · ${(r.ft![0] * r.ft![1]).toFixed(0)} sq ft</span></div>`).join('')}
-      <div class="spec"><b>Total</b><span><b>${u.roomArea} sq ft</b> (${u.roomAreaM2} m²) of room area</span></div>
-      <p class="note">Room sizes are clear internal dimensions printed in the brochure. RERA carpet / super built-up area as per the developer’s agreement.</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn primary" id="p3d">${icon('cube')}${t('interior3d')}</button>${u.tower === 'A' || u.tower === 'B' ? `<button class="btn" id="pBal">${icon('eye')}${t('balcony14')}</button>` : ''}</div>
+    <div><div class="muted">${u.id}</div>
+      ${P.rooms.filter((r) => r.dim).map((r) => `<div class="spec"><b>${room(r.name)}</b><span>${r.dim}</span></div>`).join('')}
+      <div class="spec"><b>${t('roomArea')}</b><b>${sqft(u.roomArea)}</b></div>
+      <p class="note">${tx('Room sizes as printed in the brochure. RERA carpet and super built-up areas are as per the developer’s agreement.', 'રૂમની સાઇઝ બ્રોશર મુજબ. RERA કાર્પેટ અને સુપર બિલ્ટ-અપ એરિયા ડેવલપરના કરાર મુજબ.', 'कमरों के माप ब्रोशर के अनुसार। RERA कार्पेट और सुपर बिल्ट-अप एरिया डेवलपर के एग्रीमेंट के अनुसार।')}</p>
+      <div class="rowb"><button class="btn primary" id="p3d">${icon('cube')}${t('interior3d')}</button>${u.tower === 'A' || u.tower === 'B' ? `<button class="btn" id="pBal">${icon('eye')}${t('balcony14')}</button>` : ''}</div>
     </div></div>`);
-  $('#planImg').onclick = () => lightbox(PLAN_IMG[u.type], `${P.label} plan`);
+  $('#planImg').onclick = () => lightbox(PLAN_IMG[u.type], `${typ(u.type)}, ${t('floorPlan')}`);
   $('#p3d').onclick = () => { closeModal(); openInterior(u.type); };
   const pb = document.getElementById('pBal');
   if (pb) pb.onclick = () => { closeModal(); openWalk('balcony'); };
 }
 
 function openCost(u: Unit) {
-  const st = { val: PROJECT.commercial.defaultAgreementLakh * 1e5, woman: false, ready: !PROJECT.commercial.underConstruction, loanPct: 80, rate: 8.5, yrs: 20 };
-  openModal(`<div class="eyebrow">${u.id} · Type ${u.type} · ${u.roomArea} sq ft room area</div><h2>${t('costSheet')}</h2>
+  const st = { val: Math.round(sales.price(u.id) * 4) * 25000, woman: false, ready: !PROJECT.commercial.underConstruction, loanPct: 80, rate: 8.5, yrs: 20 };
+  openModal(`<h2>${t('costSheet')}, ${u.id}</h2>
     <div class="cols calc"><div>
       <label>${t('agreement')} <span class="val" id="vVal"></span></label><input type="range" id="iVal" min="2000000" max="7000000" step="25000" value="${st.val}">
-      <div class="toggle"><input type="checkbox" id="iWoman"><label for="iWoman" style="margin:0">${t('womanBuyer')} (registration fee waived)</label></div>
-      <div class="toggle"><input type="checkbox" id="iReady"><label for="iReady" style="margin:0">${t('ready')} (no GST)</label></div>
+      <div class="toggle"><input type="checkbox" id="iWoman"><label for="iWoman" style="margin:0">${t('womanBuyer')} (${tx('no registration fee', 'રજીસ્ટ્રેશન ફી નહીં', 'रजिस्ट्रेशन फ़ीस नहीं')})</label></div>
+      <div class="toggle"><input type="checkbox" id="iReady"><label for="iReady" style="margin:0">${t('ready')} (${tx('no GST', 'GST નહીં', 'GST नहीं')})</label></div>
       <div id="rows" style="margin-top:14px"></div>
     </div><div>
       <label>${t('loan')} <span class="val" id="vLoan"></span></label><input type="range" id="iLoan" min="0" max="90" step="5" value="${st.loanPct}">
       <label>${t('rate')} <span class="val" id="vRate"></span></label><input type="range" id="iRate" min="6.5" max="12" step="0.05" value="${st.rate}">
       <label>${t('tenure')} <span class="val" id="vYrs"></span></label><input type="range" id="iYrs" min="5" max="30" step="1" value="${st.yrs}">
       <div id="emi" style="margin-top:16px"></div>
-      <a class="btn primary" id="cWa" target="_blank" rel="noopener" style="margin-top:12px;width:100%">${icon('wa')}Request official price sheet</a>
+      <a class="btn primary" id="cWa" target="_blank" rel="noopener" style="margin-top:14px;width:100%">${icon('wa')}${tx('Ask for the official price', 'સત્તાવાર કિંમત પૂછો', 'आधिकारिक कीमत पूछें')}</a>
     </div></div>
-    <p class="note">Indicative calculator. The agreement value above is an example — prices are set by the developer. Gujarat stamp duty 4.9% and registration 1% (waived for a sole woman buyer). GST on under-construction homes: 1% when carpet area ≤ 90 m² and value ≤ ₹45 lakh (affordable housing), otherwise 5%; nil on ready possession with completion certificate. Not legal or financial advice.</p>`);
+    <p class="note">${tx('An estimate from a sample price; the developer sets the final price. Gujarat stamp duty 4.9%, registration 1% (waived for a sole woman buyer). GST 1% for homes up to ₹45 lakh and 90 sq m carpet, otherwise 5%; none on ready possession. Not legal or financial advice.', 'નમૂનાની કિંમત પરથી અંદાજ; અંતિમ કિંમત ડેવલપર નક્કી કરે છે. ગુજરાત સ્ટેમ્પ ડ્યુટી 4.9%, રજીસ્ટ્રેશન 1% (એકમાત્ર મહિલા ખરીદનાર માટે માફ). ₹45 લાખ અને 90 ચો. મીટર કાર્પેટ સુધી GST 1%, નહીં તો 5%; રેડી પઝેશન પર GST નહીં. આ કાનૂની કે નાણાકીય સલાહ નથી.', 'नमूना कीमत पर आधारित अनुमान; अंतिम कीमत डेवलपर तय करता है। गुजरात स्टाम्प ड्यूटी 4.9%, रजिस्ट्रेशन 1% (एकमात्र महिला खरीदार के लिए माफ़)। ₹45 लाख और 90 वर्ग मीटर कार्पेट तक GST 1%, वरना 5%; रेडी पज़ेशन पर GST नहीं। यह कानूनी या वित्तीय सलाह नहीं है।')}</p>`);
   const q = (id: string) => document.getElementById(id) as HTMLInputElement;
   const upd = () => {
     st.val = +q('iVal').value; st.woman = q('iWoman').checked; st.ready = q('iReady').checked;
@@ -1016,14 +1130,14 @@ function openCost(u: Unit) {
       <div class="row total"><span>${t('total')}</span><span>${lakh(total)}</span></div>`;
     const P = st.val * st.loanPct / 100, r = st.rate / 1200, n = st.yrs * 12;
     const emi = r ? (P * r * (1 + r) ** n) / ((1 + r) ** n - 1) : P / n;
-    q('vLoan').textContent = `${st.loanPct}% · ${lakh(P)}`;
+    q('vLoan').textContent = `${st.loanPct}%, ${lakh(P)}`;
     q('vRate').textContent = `${st.rate.toFixed(2)}%`;
     q('vYrs').textContent = `${st.yrs} ${t('years')}`;
     document.getElementById('emi')!.innerHTML = `
       <div class="row total"><span>${t('emi')}</span><span>${fmtINR(emi)}</span></div>
-      <div class="row"><span>Down payment + charges</span><b>${lakh(total - P)}</b></div>
-      <div class="row"><span>Total interest</span><b>${lakh(emi * n - P)}</b></div>`;
-    (document.getElementById('cWa') as HTMLAnchorElement).href = waLink(u, ` My budget is around ${lakh(st.val)}.`);
+      <div class="row"><span>${tx('Down payment and charges', 'ડાઉન પેમેન્ટ અને ચાર્જ', 'डाउन पेमेंट और शुल्क')}</span><b>${lakh(total - P)}</b></div>
+      <div class="row"><span>${tx('Total interest', 'કુલ વ્યાજ', 'कुल ब्याज')}</span><b>${lakh(emi * n - P)}</b></div>`;
+    (document.getElementById('cWa') as HTMLAnchorElement).href = waLink(u, tx(` My budget is around ${lakh(st.val)}.`, ` મારું બજેટ આશરે ${lakh(st.val)} છે.`, ` मेरा बजट लगभग ${lakh(st.val)} है।`));
   };
   ['iVal', 'iWoman', 'iReady', 'iLoan', 'iRate', 'iYrs'].forEach((i) => q(i).addEventListener('input', upd));
   q('iReady').checked = st.ready;
@@ -1034,17 +1148,17 @@ function openResidences() {
   modalTab = 'homes';
   const f = { tower: 'all', type: 'all', facing: 'all', avail: true, minF: 1, maxF: 14 };
   const tags = [...new Set(UNITS.map((u) => u.tag))];
-  openModal(`<div class="eyebrow">336 homes · 6 towers</div><h2>${t('filters')}</h2>
+  openModal(`<h2>${t('filters')}</h2>
     <div class="res-filters">
-      <select id="fT"><option value="all">${t('allTowers')}</option>${TOWERS.map((x) => `<option>${x}</option>`).join('')}</select>
-      <select id="fY"><option value="all">${t('anyType')}</option><option value="A">Type A</option><option value="B">Type B</option><option value="C">Type C</option></select>
+      <select id="fT"><option value="all">${t('allTowers')}</option>${TOWERS.map((x) => `<option value="${x}">${t('tower')} ${x}</option>`).join('')}</select>
+      <select id="fY"><option value="all">${t('anyType')}</option>${['A', 'B', 'C'].map((k) => `<option value="${k}">${typ(k)}</option>`).join('')}</select>
       <select id="fV"><option value="all">${t('anyFacing')}</option>${tags.map((x) => `<option value="${x}">${L(TAG3[x] || x)}</option>`).join('')}</select>
-      <select id="fF"><option value="1-14">${t('floorsRange')} 1–14</option><option value="1-5">1–5</option><option value="6-10">6–10</option><option value="11-14">11–14</option></select>
+      <select id="fF"><option value="1-14">${t('floorsRange')} 1–14</option>${['1-5', '6-10', '11-14'].map((k) => `<option value="${k}">${t('floorsRange')} ${k.replace('-', '–')}</option>`).join('')}</select>
       <label class="toggle" style="margin:0"><input type="checkbox" id="fA" checked>${t('onlyAvailable')}</label>
-      <span class="muted" id="fCount" style="margin-left:auto;font-size:13px"></span>
+      <span class="muted" id="fCount"></span>
     </div>
-    <div style="max-height:58vh;overflow:auto"><table class="res-table"><thead><tr><th>Flat</th><th>${t('floor')}</th><th>${t('type')}</th><th class="hide-m">${t('roomArea')}</th><th class="hide-m">${t('facing')}</th><th>Status</th><th></th></tr></thead><tbody id="fBody"></tbody></table></div>
-    ${shortlist.size ? `<p class="note">♥ ${t('shortlist')}: ${[...shortlist].join(', ')}</p>` : ''}`);
+    <div class="res-scroll"><table class="res-table"><thead><tr><th>${t('tabHomes')}</th><th>${t('floor')}</th><th class="hide-m">${t('type')}</th><th>${tx('Price', 'કિંમત', 'कीमत')}</th><th class="hide-m">${t('roomArea')}</th><th class="hide-m">${t('facing')}</th><th class="hide-m">${tx('Status', 'સ્થિતિ', 'स्थिति')}</th><th></th></tr></thead><tbody id="fBody"></tbody></table></div>
+`);
   const q = (id: string) => document.getElementById(id) as HTMLInputElement & HTMLSelectElement;
   const upd = () => {
     f.tower = q('fT').value; f.type = q('fY').value; f.facing = q('fV').value; f.avail = q('fA').checked;
@@ -1053,9 +1167,9 @@ function openResidences() {
       (f.facing === 'all' || u.tag === f.facing) && (!f.avail || u.status === 'available') && u.floor >= f.minF && u.floor <= f.maxF)
       .sort((a, b) => a.tower.localeCompare(b.tower) || b.floor - a.floor || a.no.localeCompare(b.no));
     q('fCount').textContent = `${list.length} ${t('results')}`;
-    document.getElementById('fBody')!.innerHTML = list.slice(0, 200).map((u) => `<tr>
-      <td><b>${u.id}</b>${shortlist.has(u.id) ? ' ♥' : ''}</td><td>${u.floor}</td><td>${u.type}</td><td class="hide-m">${u.roomArea} sq ft</td><td class="hide-m">${L(DIR3[u.facing])} · ${L(TAG3[u.tag])}</td>
-      <td><i class="dot ${u.status}"></i> ${t(u.status)}</td><td><button class="btn sm" data-u="${u.id}">${t('view')}</button></td></tr>`).join('');
+    document.getElementById('fBody')!.innerHTML = list.map((u) => `<tr>
+      <td><i class="dot ${u.status}"></i> <b>${u.id}</b></td><td>${u.floor}</td><td class="hide-m">${u.type}</td><td>${lakhTxt(sales.price(u.id))}</td><td class="hide-m">${sqft(u.roomArea)}</td><td class="hide-m">${L(TAG3[u.tag])}</td>
+      <td class="hide-m">${t(u.status)}</td><td><button class="btn sm" data-u="${u.id}">${t('view')}</button></td></tr>`).join('');
     document.querySelectorAll<HTMLElement>('#fBody [data-u]').forEach((b) => (b.onclick = () => { closeModal(); if (S.mode === 'balcony' || S.mode === 'interior') closeOverlayMode(); selectUnit(b.dataset.u!); }));
   };
   ['fT', 'fY', 'fV', 'fF', 'fA'].forEach((i) => q(i).addEventListener('input', upd));
@@ -1064,23 +1178,24 @@ function openResidences() {
 
 function openEnquiry() {
   const u = S.unit ? UNIT_BY_ID.get(S.unit) : undefined;
-  openModal(`<div class="eyebrow">Vraj Group · ${PROJECT.phoneDisplay}</div><h2>${t('enquire')}</h2>
+  openModal(`<h2>${t('enquire')}</h2>
     <div class="cols"><div>
-      <div class="field"><label>${t('name')}</label><input id="eN" autocomplete="name"></div>
-      <div class="field"><label>${t('phone')}</label><input id="eP" inputmode="tel" autocomplete="tel"></div>
-      <div class="field"><label>Interested in</label><select id="eU"><option>${u ? u.id : 'Any 2 BHK'}</option>${[...shortlist].map((s) => `<option>${s}</option>`).join('')}<option>Site visit</option></select></div>
-      <button class="btn primary" id="eGo" style="width:100%">${icon('wa')}${t('send')}</button>
-      <p class="note">Opens WhatsApp with your message to the Vraj Platinum sales desk. Nothing is stored on this website.</p>
+      <div class="field"><label for="eN">${t('name')}</label><input id="eN" autocomplete="name"></div>
+      <div class="field"><label for="eP">${t('phone')}</label><input id="eP" type="tel" inputmode="tel" autocomplete="tel"></div>
+      <div class="field"><label for="eU">${tx('Interested in', 'શેમાં રસ છે', 'किसमें रुचि है')}</label><select id="eU">${u ? `<option>${u.id}</option>` : ''}<option>${tx('Any 2 BHK', 'કોઈપણ 2 BHK', 'कोई भी 2 BHK')}</option><option>${tx('Site visit', 'સાઇટ વિઝિટ', 'साइट विज़िट')}</option></select></div>
+      <button class="btn wa big wide" id="eGo">${icon('wa')}${t('send')}</button>
+      <p class="note">${tx('Opens WhatsApp with your message to the Vraj Platinum sales desk.', 'વ્રજ પ્લેટિનમ સેલ્સ ડેસ્કને તમારા મેસેજ સાથે WhatsApp ખૂલશે.', 'व्रज प्लैटिनम सेल्स डेस्क के लिए आपके मैसेज के साथ WhatsApp खुलेगा।')}</p>
     </div><div>
       <img src="./img/entrance.jpg" style="width:100%;border-radius:14px" alt="">
-      <p class="note">${PROJECT.address}</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" href="tel:${PROJECT.phone}">${icon('phone')}${t('call')}</a><a class="btn" href="${PROJECT.mapsUrl}" target="_blank" rel="noopener">${icon('pin')}${t('directions')}</a></div>
+      <p style="margin:12px 0 0">${L(ADDRESS)}</p>
+      <div class="rowb"><a class="btn" href="tel:${PROJECT.phone}">${icon('phone')}${PROJECT.phoneDisplay}</a><a class="btn" href="${PROJECT.mapsUrl}" target="_blank" rel="noopener">${icon('pin')}${t('directions')}</a></div>
     </div></div>`);
   $('#eGo').onclick = () => {
     const n = (document.getElementById('eN') as HTMLInputElement).value.trim();
     const p = (document.getElementById('eP') as HTMLInputElement).value.trim();
     const which = (document.getElementById('eU') as HTMLSelectElement).value;
-    const msg = `Hello, I am ${n || '—'} (${p || '—'}). I am interested in Vraj Platinum: ${which}. Please share details.`;
+    const who = [n, p].filter(Boolean).join(', ');
+    const msg = tx(`Hello${who ? `, I am ${who}` : ''}. I am interested in Vraj Platinum: ${which}. Please share details.`, `નમસ્તે${who ? `, હું ${who}` : ''}. મને વ્રજ પ્લેટિનમમાં રસ છે: ${which}. વિગતો મોકલશો.`, `नमस्ते${who ? `, मैं ${who}` : ''}। मुझे व्रज प्लैटिनम में रुचि है: ${which}। जानकारी भेजें।`) + waRef();
     window.open(`https://wa.me/${PROJECT.phone.replace('+', '')}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
   };
 }
@@ -1089,40 +1204,49 @@ function openEnquiry() {
 function openMore() {
   modalTab = 'more';
   const items: [string, string, () => void][] = [
-    ['home', t('allHomes'), () => openResidences()],
-    ['img', t('sampleFlat'), () => openSampleFlat()],
+    ['building', t('allHomes'), () => openResidences()],
+    ['door', t('sampleFlat'), () => openSampleFlat()],
     ['img', t('gallery'), () => openGallery()],
     ['pin', t('location'), () => openLocation()],
     ['doc', t('specs'), () => openSpecs()],
     ['help', t('howTo'), () => { closeModal(); showGuide(); }],
   ];
-  openModal(`<div class="eyebrow">Vraj Platinum</div><h2>${t('tabMore')}</h2>
-    <div class="more-list">${items.map(([ic, lb], i) => `<button data-i="${i}">${icon(ic)}<span>${lb}</span><b>›</b></button>`).join('')}</div>
+  const demo = demoItems();
+  openModal(`<h2>${t('tabMore')}</h2>
+    <div class="more-list">${items.map(([ic, lb], i) => `<button data-i="${i}">${icon(ic)}<span>${lb}</span>${icon('go', 'go')}</button>`).join('')}
+      <a href="${PROJECT.brochure}" target="_blank" rel="noopener">${icon('doc')}<span>${t('brochure')}</span><small>PDF, 5.6 MB</small></a></div>
     <div class="more-cta">
-      <a class="btn primary" href="${waLink()}" target="_blank" rel="noopener">${icon('wa')}${t('whatsapp')}</a>
+      <a class="btn wa" href="${waLink()}" target="_blank" rel="noopener">${icon('wa')}${t('enquire')}</a>
       <a class="btn" href="tel:${PROJECT.phone}">${icon('phone')}${t('call')}</a>
-      <a class="btn" href="${PROJECT.brochure}" target="_blank" rel="noopener">${icon('doc')}${t('brochure')}</a>
     </div>
-    <a class="ks-credit in-sheet" href="https://www.kapadiya.tech/" target="_blank" rel="noopener" aria-label="Built by PinYourSite, Kapadiya &amp; Sons. Visit kapadiya.tech">
-      <span class="ks-mark" aria-hidden="true">K<i>&amp;</i>S</span>
-      <span class="ks-txt"><small>Built by PinYourSite</small><b>Kapadiya &amp; Sons</b></span>
-      <span class="ks-go">kapadiya.tech <span aria-hidden="true">↗</span></span>
-    </a>`);
+    <div class="sub-h">${tx('For builders and brokers (demo)', 'બિલ્ડર અને બ્રોકર માટે (ડેમો)', 'बिल्डर और ब्रोकर के लिए (डेमो)')}</div>
+    <div class="more-list">${demo.map(([ic, lb], i) => `<button data-d="${i}">${icon(ic)}<span>${lb}</span>${icon('go', 'go')}</button>`).join('')}
+      <button id="offBtn">${icon('down')}<span>${tx('Save for offline use', 'ઇન્ટરનેટ વગર ચલાવવા સેવ કરો', 'बिना इंटरनेट चलाने के लिए सेव करें')}</span><small id="offTxt"></small></button></div>
+    <div class="more-foot">
+      <a class="ks-credit" href="https://www.kapadiya.tech/" target="_blank" rel="noopener"><span class="ks-mark" aria-hidden="true">K&amp;S</span><span>PinYourSite by <b>Kapadiya &amp; Sons</b></span></a>
+      <span>Map data © OpenStreetMap contributors. Land cover derived from Esri World Imagery (© Esri, Maxar, Earthstar Geographics). Renders and plans © Vraj Group.</span>
+    </div>`);
   $('#sheet').querySelectorAll<HTMLElement>('[data-i]').forEach((b) => (b.onclick = () => items[+b.dataset.i!][2]()));
+  $('#sheet').querySelectorAll<HTMLElement>('[data-d]').forEach((b) => (b.onclick = () => { closeModal(); demo[+b.dataset.d!][2](); }));
+  const ot = $('#offTxt'), done = () => (ot.textContent = tx('Saved', 'સેવ થઈ ગયું', 'सेव हो गया'));
+  offlineReady().then((ok) => ok && ot.isConnected && done());
+  $('#offBtn').onclick = async () => {
+    try { await saveOffline((p) => (ot.textContent = `${Math.round(p * 100)}%`)); done(); }
+    catch { ot.textContent = tx('Failed, try again', 'ન થયું, ફરી પ્રયત્ન કરો', 'नहीं हुआ, फिर कोशिश करें'); }
+  };
   renderTabs();
 }
 function showGuide() {
   const g = $('#guide');
   const steps: [string, string, string][] = [
     ['drone', t('step1t'), t('step1d')],
-    ['home', t('step2t'), t('step2d')],
-    ['eye', t('step3t'), t('step3d')],
+    ['building', t('step2t'), t('step2d')],
+    ['door', t('step3t'), t('step3d')],
     ['wa', t('step4t'), t('step4d')],
   ];
-  g.innerHTML = `<div class="guide-card panel">
-    <img src="./img/logo.png" alt="Vraj Platinum">
-    <div class="eyebrow">${t('howTo')}</div>
-    <ol>${steps.map(([ic, ti, d], i) => `<li><span class="n">${i + 1}</span><div><b>${icon(ic)}${ti}</b><small>${d}</small></div></li>`).join('')}</ol>
+  g.innerHTML = `<div class="guide-card panel" role="dialog" aria-modal="true">
+    <h2>${t('howTo')}</h2>
+    <ol>${steps.map(([ic, ti, d]) => `<li><span class="n">${icon(ic)}</span><div><b>${ti}</b><small>${d}</small></div></li>`).join('')}</ol>
     <button class="btn primary big" id="gTour">${icon('play')}${t('startTour')}</button>
     <button class="btn ghost" id="gSelf">${t('exploreSelf')}</button>
   </div>`;
@@ -1161,14 +1285,13 @@ function route() {
 // ------------------------------------------------------------------ boot
 function renderAll() {
   syncPhoto();
-  renderTabs(); renderCtx(); renderCard(); renderDock(); renderHud();
+  renderBrand(); renderTabs(); renderCtx(); renderCard(); renderDock(); renderHud();
   rebuildUnitLabels(); updateTowerLabelText();
-  ldText.textContent = entered ? ldText.textContent : t('loading');
-  enterBtn.textContent = t('enter');
+  if (!entered) ldLine();
   document.documentElement.lang = getLang();
 }
 document.documentElement.lang = getLang();
-setHour(10); // morning sun on the road (east) and garden (south) faces the default views look at
+setHour(MORNING);
 renderAll();
 // ------------------------------------------------------------------ PinYourSite Sales OS (demo mode)
 initSales({
@@ -1176,7 +1299,13 @@ initSales({
   rerender: () => { refreshFloor(); renderCtx(); renderCard(); rebuildUnitLabels(); updateTowerLabelText(); if (orbit.active) syncPhoto(); },
   showHeat: (f) => campus.showHeat(f),
   isMobile: IS_MOBILE,
+  stage: {
+    opening: () => { entered = true; return opening(); }, drone: () => { if (!touring) void droneTour(); }, stopDrone: stopTour,
+    walk: (at) => openWalk(at), leave: () => { if (S.mode === 'interior' || S.mode === 'balcony') closeOverlayMode(); },
+    light: (night) => { const o = { h: world.hour }; const to = night ? EVENING : MORNING; if (Math.abs(o.h - to) > 0.1) gsap.to(o, { h: to, duration: 3, ease: 'power2.inOut', onUpdate: () => setHour(o.h) }); },
+    cost: (id) => openCost(UNIT_BY_ID.get(id)!), frame: () => frameView(),
+  },
 });
 void sales;
-world.renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); toast('Graphics paused — tap to reload'); setTimeout(() => location.reload(), 1500); });
+world.renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); toast(tx('Reloading the 3D view', '3D વ્યૂ ફરી લોડ થાય છે', '3D व्यू फिर लोड हो रहा है')); setTimeout(() => location.reload(), 1500); });
 (window as unknown as { vp: unknown }).vp = { walk, openWalk, world, campus, ground, context, trees, S, droneTour, stopTour, selectUnit, openBalconyView, openInterior, showGuide, goCampus, setHour, selectTower, selectFloor, photoWalk };

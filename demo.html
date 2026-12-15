@@ -1,46 +1,39 @@
 <!doctype html>
-<html lang="en">
+<html lang="gu">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>PinYourSite Sales OS · Two-phone live demo · Vraj Platinum</title>
+  <title>PinYourSite · Vraj Platinum · Broker phone and builder console</title>
   <meta name="robots" content="noindex" />
   <link rel="icon" href="./img/logo.png" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet" />
   <style>
     * { box-sizing: border-box; }
-    body { margin: 0; min-height: 100vh; background: radial-gradient(1400px 800px at 30% 0%, #1d2633, #07090c); color: #f4f1ec; font-family: Manrope, system-ui, sans-serif; }
-    header { display: flex; align-items: center; gap: 16px; padding: 16px 24px 6px; flex-wrap: wrap; }
-    header h1 { font-family: 'Cormorant Garamond', Georgia, serif; font-size: 30px; margin: 0; font-weight: 700; }
-    header .tag { font-size: 10.5px; font-weight: 800; letter-spacing: .14em; color: #1a1009; background: linear-gradient(135deg, #d39a6a, #b97a49); border-radius: 999px; padding: 5px 10px; }
-    header a { margin-left: auto; color: #d39a6a; font-weight: 700; font-size: 13px; text-decoration: none; }
-    ol { display: flex; gap: 10px; list-style: none; padding: 0 24px; margin: 8px 0 14px; flex-wrap: wrap; counter-reset: s; }
-    ol li { counter-increment: s; flex: 1 1 240px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.12); border-radius: 14px; padding: 10px 12px 10px 44px; position: relative; font-size: 13px; line-height: 1.45; color: rgba(244,241,236,.8); }
-    ol li::before { content: counter(s); position: absolute; left: 12px; top: 10px; width: 22px; height: 22px; border-radius: 50%; background: linear-gradient(135deg, #d39a6a, #b97a49); color: #1a1009; font-weight: 800; font-size: 12px; display: grid; place-items: center; }
-    ol b { color: #fff; }
-    main { display: grid; grid-template-columns: auto 1fr; gap: 22px; padding: 0 24px 24px; align-items: start; }
-    .dev { display: flex; flex-direction: column; gap: 8px; }
-    .dev > span { font-size: 11px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; color: #d39a6a; }
-    .phone { width: 390px; height: min(800px, calc(100vh - 210px)); min-height: 600px; border-radius: 42px; padding: 12px; background: #111; box-shadow: 0 0 0 2px #333, 0 30px 80px rgba(0,0,0,.6); }
-    .phone iframe { width: 100%; height: 100%; border: 0; border-radius: 32px; background: #0b0f14; }
-    .laptop { height: min(800px, calc(100vh - 210px)); min-height: 600px; border-radius: 16px; padding: 10px; background: #1a1a1a; box-shadow: 0 0 0 2px #333, 0 30px 80px rgba(0,0,0,.6); }
-    .laptop iframe { width: 100%; height: 100%; border: 0; border-radius: 8px; background: #f6f3ee; }
-    @media (max-width: 980px) { main { grid-template-columns: 1fr; } .phone { margin: 0 auto; } }
+    body { margin: 0; min-height: 100vh; background: radial-gradient(120% 90% at 50% 0%, #fff, #e9eef2 45%, #cfd8e1); color: #0b2340; font-family: Anek, AnekDev, system-ui, sans-serif; }
+    header { display: flex; align-items: baseline; gap: 14px; padding: 18px 28px 4px; flex-wrap: wrap; } header h1 { font-size: 30px; margin: 0; font-weight: 700; } header span { color: #4b5f77; font-size: 16px; }
+    ol { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; list-style: none; padding: 0 28px; margin: 10px 0 16px; counter-reset: s; } li { counter-increment: s; display: grid; grid-template-columns: 30px 1fr; gap: 10px; font-size: 16px; line-height: 1.4; } li::before { content: counter(s); width: 28px; height: 28px; border-radius: 50%; background: #0b4c87; color: #fff; font-weight: 700; display: grid; place-items: center; font-size: 15px; }
+    main { display: grid; grid-template-columns: auto 1fr; gap: 26px; padding: 0 28px 24px; align-items: start; } .dev > b { display: block; font-size: 16px; margin-bottom: 8px; font-weight: 650; }
+    .phone, .laptop { height: min(820px, calc(100vh - 190px)); min-height: 600px; background: #0b2340; box-shadow: 0 26px 60px rgba(8, 24, 46, .3); } .phone { width: 390px; border-radius: 44px; padding: 11px; } .laptop { border-radius: 16px; padding: 10px; }
+    iframe { width: 100%; height: 100%; border: 0; display: block; background: #e6ebf0; } .phone iframe { border-radius: 34px; } .laptop iframe { border-radius: 8px; }
+    @media (max-width: 980px) { main, ol { grid-template-columns: 1fr; gap: 12px; } .phone { margin: 0 auto; max-width: 100%; } }
   </style>
 </head>
 <body>
-  <header><h1>PinYourSite Sales OS</h1><span class="tag">LIVE DEMO · SAMPLE DATA</span><span style="color:rgba(244,241,236,.6);font-size:13px">Vraj Platinum, Sarthana · one link for buyers, brokers and the builder</span><a href="./index.html?tour=1" target="_blank" rel="noopener">Guided demo in full screen ↗</a></header>
-  <ol>
-    <li>On <b>Ramesh's phone</b> (broker), open a <b>green</b> flat and tap <b>Hold for my client</b>.</li>
-    <li>On the <b>builder console</b>, the flat turns orange with a live timer, and the client is registered to Ramesh for 60 days.</li>
-    <li>In the console's <b>Inventory</b>, tap that flat and mark it <b>Booked</b>: the phone shows it red the same second.</li>
-    <li>Tap <b>✦ Ask AI</b> on the phone and ask in Gujarati, e.g. <b>“ગાર્ડન ફેસિંગ, 36 લાખ સુધી”</b>.</li>
-  </ol>
+  <header><h1 data-k="h"></h1><span data-k="s"></span></header>
+  <ol><li><span data-k="a"></span></li><li><span data-k="b"></span></li><li><span data-k="c"></span></li></ol>
   <main>
-    <div class="dev"><span>Broker's phone · Ramesh Patel</span><div class="phone"><iframe src="./index.html?cp=ramesh&role=broker&embed=1" title="Broker phone" allow="clipboard-write; fullscreen"></iframe></div></div>
-    <div class="dev"><span>Builder's console · Vraj Group sales office</span><div class="laptop"><iframe src="./console.html?sim=1&tab=activity" title="Builder console" allow="clipboard-write"></iframe></div></div>
+    <div class="dev"><b data-k="p"></b><div class="phone"><iframe src="./index.html?cp=ramesh&role=broker&embed=1#/tower/D/9" title="Broker" allow="clipboard-write; fullscreen"></iframe></div></div>
+    <div class="dev"><b data-k="q"></b><div class="laptop"><iframe src="./console.html?sim=1&tab=inventory" title="Builder" allow="clipboard-write"></iframe></div></div>
   </main>
+  <script type="module">
+    import './src/fonts.css';
+    const D = {
+      gu: { h: 'બ્રોકરનો ફોન અને બિલ્ડરનો કન્સોલ', s: 'ડેમો, નમૂના ડેટા સાથે', a: 'ફોન પર લીલો ફ્લેટ ખોલો અને "મારા ગ્રાહક માટે હોલ્ડ" દબાવો.', b: 'કન્સોલમાં એ જ ફ્લેટ ટાઇમર સાથે નારંગી થશે.', c: 'કન્સોલમાં ફ્લેટ ખોલી "બુક" કરો: ફોન પર તરત લાલ થશે.', p: 'બ્રોકર: Ramesh Patel', q: 'બિલ્ડર: વ્રજ ગ્રુપ સેલ્સ ઓફિસ' },
+      hi: { h: 'ब्रोकर का फ़ोन और बिल्डर का कंसोल', s: 'डेमो, नमूना डेटा के साथ', a: 'फ़ोन पर हरा फ्लैट खोलें और "मेरे ग्राहक के लिए होल्ड" दबाएँ।', b: 'कंसोल में वही फ्लैट टाइमर के साथ नारंगी होगा।', c: 'कंसोल में फ्लैट खोलकर "बुक" करें: फ़ोन पर तुरंत लाल होगा।', p: 'ब्रोकर: Ramesh Patel', q: 'बिल्डर: व्रज ग्रुप सेल्स ऑफ़िस' },
+      en: { h: 'Broker phone and builder console', s: 'Demo with sample data', a: 'On the phone, open a green flat and tap "Hold for my client".', b: 'The same flat turns orange in the console, with a timer.', c: 'Open the flat in the console and mark it Booked: the phone turns red at once.', p: 'Broker: Ramesh Patel', q: 'Builder: Vraj Group sales office' },
+    };
+    let l = 'gu'; try { l = localStorage.getItem('vp-lang') || 'gu'; } catch { /* private mode */ }
+    document.documentElement.lang = l;
+    document.querySelectorAll('[data-k]').forEach((e) => { e.textContent = D[l][e.dataset.k]; });
+  </script>
 </body>
 </html>

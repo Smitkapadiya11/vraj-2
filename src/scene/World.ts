@@ -12,11 +12,47 @@ import { SITE } from '../data/project';
 
 export const LITE = new URLSearchParams(location.search).has('lite');
 if (LITE) gsap.ticker.lagSmoothing(0);
-const SHADOW_R = 100;
+const SHADOW_R = 112;
+const MOON = new THREE.Vector3(0.55, 0.72, 0.42).normalize();
+const DUSK_AZ = new THREE.Vector3(-0.75, 0.05, -0.65).normalize();   // last light, behind the towers from the opening view
 const SHADOW_C = new THREE.Vector3(14, 0, 0); // campus centre (plot + road)
 export const IS_MOBILE = matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 700;
 
+/** Painted sky: the horizon is exactly the haze colour, so land melts into sky with no visible edge. */
+function makeDome() {
+  const m = new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
+    uniforms: { uZen: { value: new THREE.Color() }, uMid: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uCloud: { value: 1 }, uNight: { value: 0 } },
+    vertexShader: 'varying vec3 vD; void main() { vD = position; vec4 p = projectionMatrix * mat4(mat3(modelViewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }',
+    fragmentShader: `varying vec3 vD; uniform vec3 uZen, uMid, uHor, uGlow, uSun; uniform float uCloud, uNight;
+      float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
+      float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * n2(p); p = p * 2.03 + 11.7; a *= 0.5; } return s; }
+      void main() {
+        vec3 d = normalize(vD); float y = max(d.y, 0.0);
+        vec3 c = mix(uHor, uMid, smoothstep(0.0, 0.1, y));
+        c = mix(c, uZen, smoothstep(0.06, 0.6, y));
+        float az = max(dot(normalize(d.xz + 1e-5), normalize(uSun.xz + 1e-5)), 0.0);
+        c = mix(c, uGlow, pow(az, 2.0 + uNight) * exp(-y * mix(7.0, 15.0, uNight)) * smoothstep(-0.005, 0.03, y) * 0.7);
+        c += uGlow * pow(max(dot(d, uSun), 0.0), 420.0) * 1.6 * (1.0 - uNight);
+        vec2 q = d.xz / (y + 0.13);                                         // high thin cirrus, stretched along the wind
+        float k = fbm(vec2(q.x * 0.5 + q.y * 0.2, q.y * 1.5 - q.x * 0.35) * 1.25 + 4.0);
+        float cl = smoothstep(0.5, 0.86, k) * smoothstep(0.03, 0.2, y) * uCloud;
+        c = mix(c, mix(vec3(0.94, 0.94, 0.95), uGlow * 1.05, 0.35), cl * 0.62);
+        vec2 sg = floor(d.xz / (0.35 + y) * 190.0);                          // a few stars after dark
+        c += vec3(0.8, 0.88, 1.0) * step(0.9986, h2(sg)) * uNight * smoothstep(0.22, 0.6, y) * 0.55;
+        gl_FragColor = vec4(c, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  const d = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), m);
+  d.frustumCulled = false; d.renderOrder = -10;
+  return d;
+}
+
 export class World {
+  private dome = makeDome();
   renderer: THREE.WebGLRenderer;
   scene = new THREE.Scene();
   camera: THREE.PerspectiveCamera;
@@ -33,15 +69,17 @@ export class World {
   private envRT?: THREE.WebGLRenderTarget;
   private skyScene = new THREE.Scene();
   private tickers: ((dt: number, t: number) => void)[] = [];
-  private clock = new THREE.Clock();
+  private last = performance.now(); private elapsed = 0;
   quality: 'high' | 'balanced' = IS_MOBILE ? 'balanced' : 'high';
   overrideScene?: { scene: THREE.Scene; camera: THREE.Camera; toneMapping?: THREE.ToneMapping; exposure?: number };
   private fpsAcc = 0; private fpsN = 0; private dprScale = 1;
+  private lastFps = 0; private adaptOff = false; private seenMove = 0;
+  private maxDpr = IS_MOBILE ? 1.75 : 2;
   onSunChange: (() => void)[] = [];
 
   constructor(public canvas: HTMLCanvasElement) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !IS_MOBILE, powerPreference: 'high-performance', alpha: false });
-    this.renderer.setPixelRatio(LITE ? 0.5 : Math.min(devicePixelRatio, IS_MOBILE ? 1.6 : 2));
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', alpha: false });
+    this.renderer.setPixelRatio(LITE ? 0.5 : Math.min(devicePixelRatio, this.maxDpr));
     this.renderer.setSize(innerWidth, innerHeight, false);
     // Khronos PBR Neutral keeps material colours true (white plaster stays white, charcoal stays charcoal)
     const tm = new URLSearchParams(location.search).get('tm');
@@ -51,6 +89,7 @@ export class World {
     this.renderer.shadowMap.enabled = !LITE;
     this.renderer.localClippingEnabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;   // the sun and the towers stand still: redraw shadows only when something changes
 
     this.camera = new THREE.PerspectiveCamera(IS_MOBILE ? 50 : 38, innerWidth / innerHeight, 0.05, 9000);
     this.camera.position.set(260, 150, 300);
@@ -68,7 +107,7 @@ export class World {
     this.sky.scale.setScalar(8000);
     const u = this.sky.material.uniforms;
     u.turbidity.value = 7.5; u.rayleigh.value = 1.4; u.mieCoefficient.value = 0.0055; u.mieDirectionalG.value = 0.84;
-    this.scene.add(this.sky);
+    this.scene.add(this.dome);   // the physical Sky below only feeds reflections and light
     this.skyScene.add(new Sky());
     (this.skyScene.children[0] as Sky).scale.setScalar(1000);
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
@@ -87,13 +126,19 @@ export class World {
     this.scene.fog = new THREE.FogExp2(0xdfe6ee, 0.00026);
 
     // post
-    this.composer = new EffectComposer(this.renderer);
+    // multisampled target: without it post-processing renders with no anti-aliasing at all (jagged railings)
+    this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: LITE ? 0 : 4 }));
+    this.composer.setPixelRatio(this.renderer.getPixelRatio());
+    this.composer.setSize(innerWidth, innerHeight);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     if (!IS_MOBILE && !LITE) {
       this.ao = new GTAOPass(this.scene, this.camera, innerWidth, innerHeight);
       this.ao.updateGtaoMaterial({ radius: 1.4, distanceExponent: 1.4, thickness: 1.5, scale: 1.0, samples: 8 });
       this.ao.updatePdMaterial({ samples: 6, rings: 2, radius: 6 });
-      this.ao.blendIntensity = 0.85;
+      this.ao.blendIntensity = 0.9;
+      // ambient occlusion is soft by nature: half resolution looks the same and costs a quarter
+      const full = this.ao.setSize.bind(this.ao);
+      this.ao.setSize = (w: number, h: number) => full(Math.max(2, Math.round(w / 2)), Math.max(2, Math.round(h / 2)));
       this.composer.addPass(this.ao);
     }
     this.bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.35, 0.5, 0.92);
@@ -101,15 +146,39 @@ export class World {
     this.composer.addPass(new OutputPass());
 
     addEventListener('resize', () => this.resize());
+    for (const e of ['pointerdown', 'pointermove', 'wheel', 'keydown', 'touchstart']) addEventListener(e, () => this.touch(700), { passive: true });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) this.touch(); });
     this.setHour(this.hour);
     this.loop();
   }
 
+  /** something on screen changed: keep drawing for a moment (the picture is otherwise only redrawn when the camera moves) */
+  touch(ms = 1400) { this.wakeUntil = Math.max(this.wakeUntil, performance.now() + ms); }
+  /** slide the picture inside the window (pixels) so the subject sits between the panels, not under them */
+  private off = { x: 0, y: 0 };
+  shift(x: number, y: number) {
+    if (Math.abs(x - this.off.x) < 1 && Math.abs(y - this.off.y) < 1) { this.applyShift(); return; }
+    gsap.to(this.off, { x, y, duration: 0.7, ease: 'power3.out', overwrite: true, onUpdate: () => this.applyShift() });
+  }
+  private applyShift() {
+    const w = innerWidth, h = innerHeight;
+    if (this.off.x || this.off.y) this.camera.setViewOffset(w, h, -this.off.x, -this.off.y, w, h); else this.camera.clearViewOffset();
+    this.touch();
+  }
+  /** geometry or sun changed: redraw the shadow map once */
+  shadows() { this.renderer.shadowMap.needsUpdate = true; this.touch(); }
+  private wakeUntil = performance.now() + 4000;
+  private idleAt = 0;
+  private camWas = new THREE.Matrix4();
+
   resize() {
+    this.touch();
     const w = innerWidth, h = innerHeight;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.applyShift();
     this.renderer.setSize(w, h, false);
+    this.composer.setPixelRatio(this.renderer.getPixelRatio());
     this.composer.setSize(w, h);
     this.overrideResize?.(w, h);
   }
@@ -119,7 +188,7 @@ export class World {
 
   setQuality(q: 'high' | 'balanced') {
     this.quality = q;
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, q === 'high' ? 2 : 1.25) * this.dprScale);
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, this.maxDpr) * this.dprScale);
     this.resize();
   }
 
@@ -140,51 +209,70 @@ export class World {
     this.night = THREE.MathUtils.clamp((2 - elev) / 10, 0, 1);
     const day = 1 - this.night;
     const warm = THREE.MathUtils.clamp(1 - elev / 25, 0, 1);
-    this.sunDir.copy(dir);
-    this.sun.intensity = 2.7 * THREE.MathUtils.clamp(elev / 8, 0, 1);
-    this.sun.color.setRGB(1, 0.94 - 0.2 * warm, 0.86 - 0.4 * warm);
-    this.hemi.intensity = 0.1 + 0.32 * day;
+    if (elev > 0.6) {
+      this.sunDir.copy(dir);
+      this.sun.intensity = 1.95 * THREE.MathUtils.clamp(elev / 7, 0, 1);
+      this.sun.color.setRGB(1, 0.95 - 0.1 * warm, 0.89 - 0.24 * warm);
+    } else {
+      // after sunset a soft moon takes over the key light, so the architecture still reads
+      this.sunDir.copy(MOON);
+      this.sun.intensity = 0.75 * this.night;
+      this.sun.color.setRGB(0.55, 0.68, 1);
+    }
+    this.hemi.intensity = 0.5 + 0.42 * this.night;
     // neutral sky fill + warm ground bounce: shaded facades read as soft grey, not icy blue
-    this.hemi.color.setRGB(0.93 - 0.68 * this.night, 0.95 - 0.67 * this.night, 1.0 - 0.55 * this.night);
-    this.hemi.groundColor.setRGB(0.62 * day + 0.05, 0.53 * day + 0.04, 0.42 * day + 0.06);
+    this.hemi.color.setRGB(0.93 - 0.63 * this.night, 0.95 - 0.5 * this.night, 1.0 - 0.15 * this.night);
+    this.hemi.groundColor.setRGB(0.62 * day + 0.1, 0.53 * day + 0.1, 0.42 * day + 0.16);
     this.renderer.toneMappingExposure = (this.renderer.toneMapping === THREE.NeutralToneMapping ? 0.88 : 0.84) + 0.5 * this.night;
     const fog = this.scene.fog as THREE.FogExp2;
     // haze takes the sky's horizon tint: pale blue-grey at noon, warm gold near sunrise/sunset, deep blue at night
-    fog.color.setRGB(0.86 * day + 0.04, 0.89 * day + 0.06, 0.93 * day + 0.12)
-      .lerp(new THREE.Color(0.97, 0.82, 0.66), 0.3 * warm * day);
-    fog.density = 0.00026 + 0.00004 * warm * day;
-    this.scene.background = null;
-    this.sky.visible = true;
-    if (this.night > 0.85) {
-      this.sky.visible = false;
-      this.scene.background = new THREE.Color().setRGB(0.012, 0.025, 0.06);
-    }
+    fog.color.setRGB(0.7, 0.77, 0.84).lerp(new THREE.Color().setRGB(0.92, 0.76, 0.6), 0.85 * warm)
+      .lerp(new THREE.Color().setRGB(0.13, 0.12, 0.185), this.night);
+    fog.density = 0.00034 + 0.00034 * warm * day + 0.0002 * this.night;
+    // ---- sky: clear morning → blue hour
+    const n = this.night, q = this.dome.material.uniforms, C = (a: number[], b: number[]) => new THREE.Color().setRGB(a[0], a[1], a[2]).lerp(new THREE.Color().setRGB(b[0], b[1], b[2]), n);
+    q.uZen.value.copy(C([0.115, 0.27, 0.56], [0.006, 0.014, 0.05]));
+    q.uMid.value.copy(C([0.33, 0.56, 0.84], [0.026, 0.06, 0.16]));
+    q.uHor.value.copy(fog.color);
+    q.uGlow.value.copy(C([1.0, 0.86 - 0.12 * warm, 0.72 - 0.3 * warm], [0.46, 0.2, 0.12]));
+    q.uSun.value.copy(n > 0.5 ? DUSK_AZ : dir);
+    q.uCloud.value = 1 - 0.85 * n;
+    q.uNight.value = n;
     // bloom only for lit windows/lamps at dusk & night (HDR sky would wash out the day image)
     this.bloom.strength = 0.55 * this.night;
     this.bloom.threshold = 1.15;
     this.bloom.radius = 0.45;
     this.bloom.enabled = this.night > 0.05;
     this.updateEnv();
+    this.shadows();
     this.onSunChange.forEach((f) => f());
+  }
+
+  /** hour of the day (IST) when the morning sun stands `deg` degrees above the horizon */
+  static morningHour(deg = 11) {
+    for (let h = 5; h < 11; h += 0.05) if (sunPosition(istDate(h), SITE.geo.lat, SITE.geo.lng).altitude > THREE.MathUtils.degToRad(deg)) return h;
+    return 8;
   }
 
   private envPending = false;
   private updateEnv() {
     if (this.envPending) return;
     this.envPending = true;
-    requestAnimationFrame(() => {
+    // reflections are rebuilt at most ~6× a second while the sun is moving
+    setTimeout(() => {
       this.envPending = false;
+      this.touch();
       this.envRT?.dispose();
       if (this.night > 0.6) {
         const s = new THREE.Scene();
-        s.background = new THREE.Color(0x0b1424);
+        s.background = new THREE.Color(0x24385c);
         this.envRT = this.pmrem.fromScene(s, 0.02);
       } else {
         this.envRT = this.pmrem.fromScene(this.skyScene, 0.02);
       }
       this.scene.environment = this.envRT.texture;
-      this.scene.environmentIntensity = 0.16 * (1 - this.night) + 0.04; // sky PMREM is bright: keep sun:sky ≈ 4:1 for crisp form
-    });
+      this.scene.environmentIntensity = 0.17 * (1 - this.night) + 0.12 * this.night + 0.03; // sky PMREM is bright: keep sun:sky ≈ 4:1 for crisp form
+    }, performance.now() < 3000 ? 0 : 160);
   }
 
   /** Smooth camera flight. Long moves arc up and over (drone-like) instead of cutting through towers. */
@@ -215,12 +303,22 @@ export class World {
   paused = false;
   private loop = () => {
     requestAnimationFrame(this.loop);
-    if (this.paused) { this.clock.getDelta(); return; }
-    const raw = this.clock.getDelta();
+    const now = performance.now(), raw = (now - this.last) / 1000;
+    this.last = now;
+    if (this.paused) return;
     const dt = Math.min(raw, 0.1);
-    const t = this.clock.elapsedTime;
+    this.elapsed += dt;
     if (this.controls.enabled) this.controls.update();
-    this.tickers.forEach((f) => f(dt, t));
+    this.camera.updateMatrixWorld();
+    const moved = !this.camWas.equals(this.camera.matrixWorld);
+    if (moved) this.camWas.copy(this.camera.matrixWorld);
+    // nothing changed: let the phone (and the projector laptop) rest, refreshing four times a second just in case
+    if (!moved && !this.overrideScene && now > this.wakeUntil) {
+      this.fpsAcc = this.fpsN = 0;
+      if (now < this.idleAt) return;
+      this.idleAt = now + 250;
+    }
+    this.tickers.forEach((f) => f(dt, this.elapsed));
     if (this.overrideScene) {
       const o = this.overrideScene, tm = this.renderer.toneMapping, ex = this.renderer.toneMappingExposure;
       if (o.toneMapping !== undefined) this.renderer.toneMapping = o.toneMapping;
@@ -228,25 +326,31 @@ export class World {
       this.renderer.render(o.scene, o.camera);
       this.renderer.toneMapping = tm; this.renderer.toneMappingExposure = ex;
     } else {
-      // shadow frustum: anchored on the campus, sliding only a little toward far-away targets
-      const tg = this.controls.target;
-      this.shadowC.set(tg.x, 0, tg.z).sub(SHADOW_C).clampLength(0, 40).add(SHADOW_C);
-      this.sun.target.position.copy(this.shadowC);
-      this.sun.position.copy(this.sun.target.position).addScaledVector(this.sunDir, 300);
-      this.composer.render(dt);
+      this.sun.target.position.copy(SHADOW_C);
+      this.sun.position.copy(SHADOW_C).addScaledVector(this.sunDir, 300);
+      // phones draw straight to the screen by day (no post-processing at all); glow is only needed after dark
+      if (IS_MOBILE && !this.bloom.enabled) this.renderer.render(this.scene, this.camera);
+      else this.composer.render(dt);
     }
-    // adaptive resolution
-    if (LITE) return;
-    if (raw > 0.25 || document.hidden) { this.fpsAcc = 0; this.fpsN = 0; return; } // throttled/background tab
-    this.fpsAcc += dt; this.fpsN++;
-    if (this.fpsAcc > 2.5) {
-      const fps = this.fpsN / this.fpsAcc;
-      this.fpsAcc = 0; this.fpsN = 0;
-      if (fps < 45 && this.ao?.enabled) { this.ao.enabled = false; } // drop AO first
-      else if (fps < 32 && this.dprScale > 0.6) { this.dprScale -= 0.15; this.setQuality(this.quality); }
-      else if (fps > 55 && this.dprScale < 1) { this.dprScale = Math.min(1, this.dprScale + 0.1); this.setQuality(this.quality); }
-    }
+    this.adapt(raw);
   };
+
+  /** keep motion smooth: lower the resolution only if that actually makes it faster, and give it back when it doesn't */
+  private adapt(raw: number) {
+    if (LITE || this.adaptOff || this.overrideScene) return;
+    if (raw > 0.25 || document.hidden) { this.fpsAcc = 0; this.fpsN = 0; return; } // throttled/background tab
+    if (++this.seenMove < 60) return;                                               // ignore start-up hitches
+    this.fpsAcc += raw; this.fpsN++;
+    if (this.fpsAcc < 2) return;
+    const fps = this.fpsN / this.fpsAcc;
+    this.fpsAcc = 0; this.fpsN = 0;
+    if (this.lastFps && fps < this.lastFps * 1.12 && fps < 40 && this.dprScale < 1) {   // dropping quality didn't help
+      this.dprScale = 1; this.adaptOff = true; this.setQuality(this.quality); return;
+    }
+    if (fps >= 40) { this.lastFps = 0; return; }
+    this.lastFps = fps;
+    if (this.ao?.enabled) { this.ao.enabled = false; this.lastFps = 0; return; }
+    if (this.dprScale > 0.7) { this.dprScale -= 0.15; this.setQuality(this.quality); }
+  }
   sunDir = new THREE.Vector3(0, 1, 0);
-  private shadowC = new THREE.Vector3();
 }

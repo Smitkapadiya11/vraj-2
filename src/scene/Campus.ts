@@ -31,10 +31,11 @@ const FLAT: Record<string, { c: string; rough: number; metal?: number }> = {
 };
 const texLoader = new THREE.TextureLoader();
 const texCache = new Map<string, THREE.Texture>();
+let onTexture: (() => void) | undefined;
 function tex(f: string, m: number, anis: number, color = true) {
   const k = f + m;
   if (!texCache.has(k)) {
-    const t = texLoader.load(`./tex/${f}.jpg?v=${__BUILD__}`);
+    const t = texLoader.load(`./tex/${f}.jpg?v=${__BUILD__}`, () => onTexture?.());
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     t.repeat.set(1 / m, 1 / m);
@@ -43,7 +44,7 @@ function tex(f: string, m: number, anis: number, color = true) {
   }
   return texCache.get(k)!;
 }
-import type { World } from './World';
+import { IS_MOBILE, type World } from './World';
 
 export const loader = new GLTFLoader();
 loader.setMeshoptDecoder(MeshoptDecoder);
@@ -72,6 +73,7 @@ export class Campus {
     this.root.add(this.overlay);
     this.root.add(this.heat);
     world.scene.add(this.root);
+    onTexture = () => world.touch();
   }
 
   async load(onProgress: (p: number) => void) {
@@ -89,6 +91,7 @@ export class Campus {
     this.buildTowers(towers.scene);
     this.buildProps(props.scene);
     this.buildPickers();
+    this.world.shadows();
   }
 
   private tuneMaterial(m: THREE.MeshStandardMaterial) {
@@ -129,20 +132,27 @@ export class Campus {
 
   private glassShader(m: THREE.MeshStandardMaterial) {
     const night = this.nightUniform;
+    m.userData.winShader = true;
     m.onBeforeCompile = (sh) => {
       sh.uniforms.uNight = night;
       sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying float vWin;')
-        .replace('#include <uv_vertex>', `#include <uv_vertex>
-          float iid = 0.0;
+        .replace('#include <common>', '#include <common>\nvarying vec3 vWinP;\nvarying vec3 vWinN;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          vec4 winP = vec4(position, 1.0);
           #ifdef USE_INSTANCING
-            iid = float(gl_InstanceID);
+            winP = instanceMatrix * winP;
           #endif
-          vWin = fract(uv.x * 7.31 + iid * 0.6180339);`);
+          vWinP = (modelMatrix * winP).xyz; vWinN = normal;`);
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying float vWin;\nuniform float uNight;')
+        .replace('#include <common>', `#include <common>
+          varying vec3 vWinP; varying vec3 vWinN; uniform float uNight;
+          float winHash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-          float lit = step(0.5, vWin);
+          // one random value per window bay and floor: some homes are lit, some dark, like a real evening
+          float along = abs(vWinN.x) > 0.5 ? vWinP.z : vWinP.x;
+          vec3 bay = vec3(floor(along / 2.6), floor((vWinP.y - ${GH.toFixed(2)}) / ${FH.toFixed(2)}), floor(dot(vWinP.xz, vec2(abs(vWinN.x), abs(vWinN.z))) / 9.0));
+          float vWin = winHash(bay);
+          float lit = step(0.42, vWin);
           vec3 warm = mix(vec3(1.0, 0.72, 0.42), vec3(1.0, 0.86, 0.66), fract(vWin * 13.7));
           totalEmissiveRadiance += warm * lit * uNight * (0.35 + 0.75 * fract(vWin * 5.3));
           // daytime: a hint of curtains / interiors behind some panes so the glass isn't a flat black void
@@ -176,10 +186,12 @@ export class Campus {
         this.tuneMaterial(mat);
         if (mat.name === 'glass') this.glassShader(mat);
         const im = new THREE.InstancedMesh(m.geometry, mat, NF);
+        const base: THREE.Matrix4[] = [];
         for (let f = 0; f < NF; f++) {
           const mm = new THREE.Matrix4().makeTranslation(0, GH + f * FH, 0).multiply(m.matrixWorld);
-          im.setMatrixAt(f, mm);
+          im.setMatrixAt(f, mm); base.push(mm);
         }
+        im.userData.base = base;
         im.castShadow = true; im.receiveShadow = true;
         im.computeBoundingSphere();
         im.frustumCulled = false;
@@ -201,7 +213,7 @@ export class Campus {
         m.castShadow = true; m.receiveShadow = true;
         const mat = m.material as THREE.MeshStandardMaterial;
         this.tuneMaterial(mat);
-        if (mat.name === 'glass' && !mat.onBeforeCompile.toString().includes('vWin')) this.glassShader(mat);
+        if (mat.name === 'glass' && !mat.userData.winShader) this.glassShader(mat);
       });
       this.root.add(ground);
       const roof = get(`${block.id}_roof`);
@@ -212,7 +224,7 @@ export class Campus {
       const pl = get(`${block.id}_planter`);
       this.eachMesh(pl, (m) => {
         const im = new THREE.InstancedMesh(m.geometry, m.material, SITE.planterFloors.length);
-        SITE.planterFloors.forEach((f, i) => im.setMatrixAt(i, new THREE.Matrix4().makeTranslation(0, GH + (f - 1) * FH, 0).multiply(m.matrixWorld)));
+        im.userData.base = SITE.planterFloors.map((f, i) => { const mm = new THREE.Matrix4().makeTranslation(0, GH + (f - 1) * FH, 0).multiply(m.matrixWorld); im.setMatrixAt(i, mm); return mm; });
         im.castShadow = true;
         im.userData.planterFloors = SITE.planterFloors;
         im.frustumCulled = false;
@@ -301,8 +313,59 @@ export class Campus {
     return m.position.clone();
   }
 
+  // ------------------------------------------------------------------ the opening: six towers build themselves, floor by floor
+  private rising = false; private riseN = 0;
+  private riseM = new THREE.Matrix4();
+  /** k = 0 (bare plot) … 1 (finished). Each floor plate drops into place on top of the one below. */
+  rise(k: number) {
+    this.rising = true;
+    const ease = (x: number) => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3);
+    this.stacks.forEach((s, si) => {
+      const lag = si * 0.07, span = 1 - 0.07 * (this.stacks.length - 1);
+      const t = (k - lag) / span;                       // this block's own clock
+      const step = 0.8 / NF, fall = 0.2;                // floors start one after another, each takes `fall` to land
+      const at = (f: number) => (t - f * step) / fall;
+      for (const im of s.meshes) {
+        const base = im.userData.base as THREE.Matrix4[];
+        const pf = im.userData.planterFloors as number[] | undefined;
+        let n = 0;
+        for (let i = 0; i < base.length; i++) {
+          const a = at(pf ? pf[i] : i);
+          if (a <= 0) break;
+          im.setMatrixAt(i, this.riseM.makeTranslation(0, (1 - ease(a)) * 16, 0).multiply(base[i]));
+          n++;
+        }
+        im.count = n;
+        im.instanceMatrix.needsUpdate = true;
+      }
+      const top = at(NF);
+      s.roof.visible = top > 0;
+      s.roof.position.y = GH + NF * FH + (1 - ease(top)) * 16;
+      s.caps?.forEach((c) => (c.visible = top >= 1));
+    });
+    if (!IS_MOBILE || ++this.riseN % 4 === 0) this.world.shadows(); else this.world.touch();
+    if (k >= 1) this.settle();
+  }
+  /** put every floor exactly where it belongs (also called if the visitor taps while the towers are still rising) */
+  settle() {
+    if (!this.rising) return;
+    this.rising = false;
+    for (const s of this.stacks) {
+      for (const im of s.meshes) {
+        const base = im.userData.base as THREE.Matrix4[];
+        base.forEach((m, i) => im.setMatrixAt(i, m));
+        im.count = base.length; im.instanceMatrix.needsUpdate = true;
+      }
+      s.roof.visible = true; s.roof.position.y = GH + NF * FH;
+      s.caps?.forEach((c) => (c.visible = true));
+    }
+    this.world.shadows();
+  }
+
   /** Slice: show floors 1..floor for the block containing `tower`; null = show all. */
   slice(tower: string | null, floor: number | null) {
+    this.settle();
+    this.world.shadows();
     for (const s of this.stacks) {
       const active = tower != null && s.block.towers.includes(tower) && floor != null;
       const n = active ? floor! : NF;
@@ -323,6 +386,7 @@ export class Campus {
 
   /** Coloured unit volumes for a tower floor */
   showFloorUnits(tower: string | null, floor: number | null, selected?: string, hoverId?: string) {
+    this.world.touch();
     this.overlay.clear();
     this.unitPick = [];
     if (!tower || !floor) return;
@@ -358,6 +422,7 @@ export class Campus {
   showHeat(colorOf: ((u: Unit) => number) | null) {
     this.heat.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } });
     this.heat.clear();
+    this.world.touch();
     if (!colorOf) return;
     for (const u of UNITS) {
       const [x0, x1, y0, y1] = u.flat.rect;

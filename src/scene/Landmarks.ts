@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { foliage } from './Trees';
 import data from '../data/landmarks.json';
 
 /**
@@ -13,6 +14,7 @@ interface Prim { t: 'box' | 'cyl' | 'dome' | 'tent' | 'net'; x: number; z: numbe
 function colorize(g: THREE.BufferGeometry, hex: string) {
   const ng = g.index ? g.toNonIndexed() : g;
   const c = new THREE.Color(hex);
+  const k = (c.r + c.g + c.b) / 3; c.lerp(new THREE.Color(k, k, k), 0.3);
   const n = ng.attributes.position.count, a = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
   ng.setAttribute('color', new THREE.BufferAttribute(a, 3));
@@ -38,7 +40,7 @@ export function buildLandmarks() {
   const prims = data.prims as Prim[];
   const solid = prims.filter((p) => p.t !== 'net').map(shape);
   const nets = prims.filter((p) => p.t === 'net').map(shape);
-  const m = new THREE.Mesh(mergeGeometries(solid), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }));
+  const m = new THREE.Mesh(mergeGeometries(solid), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, color: 0xc9c6c0 }));
   m.castShadow = m.receiveShadow = true;
   group.add(m);
   if (nets.length) {
@@ -52,7 +54,7 @@ export function buildLandmarks() {
   const tg = mergeGeometries([trunk, crown, crown2]);
   const G = data.grove as number[];
   const n = G.length / 3;
-  const im = new THREE.InstancedMesh(tg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true }), n);
+  const im = new THREE.InstancedMesh(tg, foliage(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 })), n);
   const mx = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), pos = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   for (let i = 0; i < n; i++) {
     const k = G[i * 3 + 2];

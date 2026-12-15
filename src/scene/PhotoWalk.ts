@@ -9,6 +9,8 @@
  * A step is a zoom into the target point while the next photo settles in, which reads as walking forward.
  */
 import { IS_MOBILE } from './World';
+import { t, tx, typ } from '../ui/i18n';
+import { icon } from '../ui/icons';
 
 type Spot = { key: string; room: string; label: string; pos: [number, number, number]; target: [number, number, number]; hfov: number };
 type Room = { id: string; name: string; rect: [number, number, number, number] };
@@ -18,13 +20,14 @@ export type PhotoWalkHooks = {
   onExit: () => void;
   on3D?: () => void;
   enquireHref: () => string;
-  roomName?: (id: string, fallback: string) => string;
+  roomName: (name: string) => string;
+  viewName: (label: string) => string;
 };
 
 const BASE = './walk';
 const ASPECT = 16 / 9;
 const ZOOM = 1.08;                      // a little overscan so the view can be panned
-const CHIPS: [string, string][] = [['living', 'Living'], ['kitchen', 'Kitchen'], ['pass', 'Passage'], ['bed2', 'Master bed'], ['bed1', 'Bedroom'], ['roadbalcony', 'Balcony']];
+const CHIPS = ['living', 'kitchen', 'pass', 'bed2', 'bed1', 'roadbalcony'];
 
 export class PhotoWalk {
   active = false;
@@ -60,6 +63,10 @@ export class PhotoWalk {
     return this.loaded;
   }
 
+  constructor() {
+    addEventListener('resize', () => { if (this.active && this.cur >= 0) { this.layout(); this.placeSpots(this.layers[this.front], this.cur); } });
+  }
+
   private src(s: Spot) { return `${BASE}/real/${s.key}${IS_MOBILE ? '_p' : ''}.webp?v=${__BUILD__}`; }
   private fetchImg(s: Spot) {
     const u = this.src(s);
@@ -79,7 +86,7 @@ export class PhotoWalk {
     document.body.classList.add('pw-open');
     this.ui!.classList.add('loading');
     try { await this.load(); } catch {
-      this.ui!.querySelector('.pw-load b')!.textContent = 'Could not load the sample flat. Check your connection and try again.';
+      this.ui!.querySelector('.pw-load b')!.textContent = t('wLoadFail');
       return;
     }
     if (!this.active) return;
@@ -100,28 +107,30 @@ export class PhotoWalk {
 
   // ------------------------------------------------------------------ UI
   private build() {
-    if (this.ui) return;
+    this.ui?.remove(); this.offKeys?.();      // rebuilt on every visit so it always speaks the chosen language
+    this.cur = -1; this.front = 0; this.busy = false; this.pan = { x: 0, y: 0 };
     const H = this.hooks!;
     const ui = document.createElement('div');
     ui.className = 'pw';
     ui.innerHTML = `
       <div class="pw-stage"><div class="pw-layer"><img alt=""><div class="pw-spots"></div></div><div class="pw-layer"><img alt=""><div class="pw-spots"></div></div></div>
       <div class="pw-top">
-        <div class="pw-title"><small>Walk the sample flat · Type A</small><b></b><span></span></div>
+        <div class="pw-title"><b></b><span></span></div>
         <div class="pw-acts">
-          ${H.on3D ? '<button class="pw-btn" data-a="3d" title="Free-walk 3D model">3D</button>' : ''}
-          <a class="pw-btn pw-enq" target="_blank" rel="noopener">Enquire</a>
-          <button class="pw-btn pw-x" data-a="x" aria-label="Close">✕</button>
+          ${H.on3D ? `<button class="pw-btn" data-a="3d">${icon('cube')}<span>${tx('Free walk in 3D', '3Dમાં ચાલો', '3D में चलें')}</span></button>` : ''}
+          <a class="pw-btn pw-enq" target="_blank" rel="noopener" aria-label="${t('enquire')}">${icon('wa')}<span>${t('enquire')}</span></a>
+          <button class="pw-btn pw-x" data-a="x" aria-label="${t('close')}">${icon('x')}</button>
         </div>
       </div>
-      <button class="pw-turn l" data-a="l" aria-label="Turn left">‹</button>
-      <button class="pw-turn r" data-a="r" aria-label="Turn right">›</button>
+      <button class="pw-turn l" data-a="l" aria-label="${tx('Turn left', 'ડાબે ફરો', 'बाएँ मुड़ें')}">${icon('back')}</button>
+      <button class="pw-turn r" data-a="r" aria-label="${tx('Turn right', 'જમણે ફરો', 'दाएँ मुड़ें')}">${icon('go')}</button>
       <div class="pw-bottom">
+        <div class="pw-hint">${IS_MOBILE ? tx('Tap a ring on the floor to walk there', 'ચાલવા માટે ફ્લોર પરના ગોળ પર ટેપ કરો', 'चलने के लिए फ़र्श के गोले पर टैप करें') : tx('Click a ring on the floor to walk there, drag to look around', 'ચાલવા ફ્લોર પરના ગોળ પર ક્લિક કરો, આસપાસ જોવા ખેંચો', 'चलने के लिए फ़र्श के गोले पर क्लिक करें, आस-पास देखने के लिए ड्रैग करें')}</div>
         <div class="pw-chips"></div>
-        <div class="pw-hint">${IS_MOBILE ? 'Tap a glowing spot to walk · drag to look around' : 'Click a glowing spot or press W to walk · A / D to turn · drag to look · photoreal visualisation, finishes indicative'}</div>
+        <small class="pw-note">${tx('Photoreal visualisation, finishes indicative', 'ફોટોરિયલ ચિત્ર, ફિનિશ સૂચક છે', 'फ़ोटोरियल चित्र, फ़िनिश सांकेतिक है')}</small>
       </div>
-      <canvas class="pw-mini" width="240" height="150" aria-label="Floor plan: tap to walk there"></canvas>
-      <div class="pw-load"><div><small>Vraj Platinum · Type A</small><b>Opening the sample flat…</b><i></i></div></div>`;
+      <canvas class="pw-mini" width="360" height="224" aria-label="${t('floorPlan')}"></canvas>
+      <div class="pw-load"><div><b>${t('walkLoading')}</b><i></i><small>${t('sampleFlat')}, ${typ('A')}</small></div></div>`;
     document.body.appendChild(ui);
     this.ui = ui;
     this.stage = ui.querySelector('.pw-stage')!;
@@ -155,7 +164,6 @@ export class PhotoWalk {
     };
     this.stage.addEventListener('pointerup', up);
     this.stage.addEventListener('pointercancel', up);
-    addEventListener('resize', () => { if (this.active && this.cur >= 0) { this.layout(); this.placeSpots(this.layers[this.front], this.cur); } });
     const key = (e: KeyboardEvent) => {
       if (!this.active || (e.target as HTMLElement)?.closest?.('input,textarea,select')) return;
       const k = e.key.toLowerCase();
@@ -173,13 +181,15 @@ export class PhotoWalk {
 
   private fillChips() {
     const el = this.ui!.querySelector('.pw-chips')!;
-    el.innerHTML = CHIPS.filter(([id]) => this.spots.some((s) => s.room === id))
-      .map(([id, n]) => `<button class="pw-chip" data-room="${id}">${this.hooks?.roomName?.(id, n) ?? n}</button>`).join('');
+    el.innerHTML = CHIPS.filter((id) => this.spots.some((s) => s.room === id))
+      .map((id) => `<button class="pw-chip" data-room="${id}">${this.name(id)}</button>`).join('');
     el.querySelectorAll<HTMLElement>('[data-room]').forEach((b) => (b.onclick = () => {
       const i = this.spots.findIndex((s) => s.room === b.dataset.room);
       if (i >= 0 && i !== this.cur) this.show(i, 'fade');
     }));
   }
+
+  private name(id: string) { return this.hooks!.roomName(id === 'roadbalcony' ? 'Balcony' : this.rooms.find((r) => r.id === id)?.name ?? id); }
 
   // ------------------------------------------------------------------ geometry
   /** camera basis for a photo (Blender: x right/east, y north, z up) */
@@ -274,9 +284,9 @@ export class PhotoWalk {
       const o = this.spots[p.j];
       const w = Math.max(46, Math.min(150, (dw * 0.075) / p.z * 2.2));
       const other = o.room !== here.room;
-      const name = other ? (this.rooms.find((r) => r.id === o.room)?.name ?? '') : '';
-      return `<button class="pw-spot" data-j="${p.j}" style="left:${p.u * 100}%;top:${p.v * 100}%;--w:${w}px" aria-label="Walk to ${o.label}">
-        <i></i>${name ? `<span>${this.hooks?.roomName?.(o.room, name) ?? name}</span>` : ''}</button>`;
+      const name = other ? this.name(o.room) : '';
+      return `<button class="pw-spot" data-j="${p.j}" style="left:${p.u * 100}%;top:${p.v * 100}%;--w:${w}px" aria-label="${this.name(o.room)}">
+        <i></i>${name ? `<span>${name}</span>` : ''}</button>`;
     }).join('');
     box.querySelectorAll<HTMLElement>('.pw-spot').forEach((b) => (b.onclick = (e) => {
       e.stopPropagation();
@@ -287,7 +297,7 @@ export class PhotoWalk {
 
   // ------------------------------------------------------------------ moving
   private async show(i: number, how: 'fade' | 'walk' | 'left' | 'right' | 'back', ox = innerWidth / 2, oy = innerHeight * 0.62) {
-    if (this.busy || !this.spots[i]) return;
+    if (this.busy || !this.active || !this.spots[i]) return;
     this.busy = true;
     const s = this.spots[i];
     try { await this.fetchImg(s); } catch { this.busy = false; return; }
@@ -295,7 +305,11 @@ export class PhotoWalk {
     const img = next.querySelector('img') as HTMLImageElement;
     img.src = this.src(s);
     try { await img.decode(); } catch { /* shown anyway */ }
-    this.pan = { x: 0, y: 0 };
+    // upright phones see only a slice of the photo: start with the nearest floor ring inside it, so there is always somewhere to walk
+    const { W, dw } = this.size(), half = W / dw / 2, m = 70 / dw;
+    const ring = this.visible(i).sort((a, b) => Math.abs(a.u - 0.5) - Math.abs(b.u - 0.5))[0];
+    const off = ring ? Math.sign(ring.u - 0.5) * Math.max(0, Math.abs(ring.u - 0.5) - half + m) : 0;
+    this.pan = { x: Math.abs(off) < 0.22 ? -off * dw : 0, y: 0 };
     this.layout();
     this.placeSpots(next, i);
     next.classList.add('front'); prev.classList.remove('front');
@@ -400,9 +414,11 @@ export class PhotoWalk {
   private caption() {
     const s = this.spots[this.cur];
     const room = this.rooms.find((r) => r.id === s.room);
-    const roomName = this.hooks?.roomName?.(s.room, room?.name ?? s.label) ?? room?.name ?? s.label;
-    this.ui!.querySelector('.pw-title b')!.textContent = roomName;
-    this.ui!.querySelector('.pw-title span')!.textContent = [s.label.includes('·') ? s.label.split('·')[1].trim() : '', room && 'dim' in room ? (room as Room & { dim: string }).dim : ''].filter(Boolean).join(' · ');
+    this.ui!.querySelector('.pw-title b')!.textContent = this.name(s.room);
+    this.ui!.querySelector('.pw-title span')!.textContent = [s.label.includes('·') ? this.hooks!.viewName(s.label.split('·')[1].trim()) : '', room && 'dim' in room ? (room as Room & { dim: string }).dim : ''].filter(Boolean).join(', ');
+    const on = this.ui!.querySelector<HTMLElement>(`.pw-chip[data-room="${s.room}"]`);
+    const row = on?.parentElement;
+    if (on && row) row.scrollTo({ left: on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2, behavior: 'smooth' });
     this.ui!.querySelectorAll<HTMLElement>('.pw-chip').forEach((c) => c.classList.toggle('on', c.dataset.room === s.room));
   }
 
@@ -422,22 +438,22 @@ export class PhotoWalk {
     g.clearRect(0, 0, c.width, c.height);
     for (const r of this.rooms) {
       const [a, b] = to(r.rect[0], r.rect[3]), [e, f] = to(r.rect[1], r.rect[2]);
-      g.fillStyle = r.id === s?.room ? 'rgba(212,160,96,.55)' : 'rgba(255,255,255,.12)';
+      g.fillStyle = r.id === s?.room ? 'rgba(120,190,235,.6)' : 'rgba(255,255,255,.12)';
       g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1;
       g.fillRect(a, b, e - a, f - b); g.strokeRect(a + .5, b + .5, e - a - 1, f - b - 1);
     }
     for (const o of this.spots) {
       const [x, y] = to(o.pos[0], o.pos[1]);
-      g.fillStyle = 'rgba(255,255,255,.75)'; g.beginPath(); g.arc(x, y, 2.6, 0, 7); g.fill();
+      g.fillStyle = 'rgba(255,255,255,.75)'; g.beginPath(); g.arc(x, y, 3.6, 0, 7); g.fill();
     }
     if (s) {
       const [x, y] = to(s.pos[0], s.pos[1]), yw = this.yaw(s), half = (s.hfov * Math.PI) / 360, L = 1.6 * k;
-      g.fillStyle = 'rgba(255,214,150,.35)';
+      g.fillStyle = 'rgba(190,224,247,.42)';
       g.beginPath(); g.moveTo(x, y);
       g.lineTo(x + Math.cos(yw + half) * L, y - Math.sin(yw + half) * L);
       g.lineTo(x + Math.cos(yw - half) * L, y - Math.sin(yw - half) * L);
       g.closePath(); g.fill();
-      g.fillStyle = '#ffb15c'; g.beginPath(); g.arc(x, y, 4.5, 0, 7); g.fill();
+      g.fillStyle = '#0b86c9'; g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill();
       g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.stroke();
     }
   }

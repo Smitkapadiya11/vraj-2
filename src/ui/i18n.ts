@@ -7,7 +7,7 @@ const D = {
   location: ['Location', 'લોકેશન', 'लोकेशन'],
   specs: ['Specifications', 'સ્પેસિફિકેશન', 'स्पेसिफिकेशन'],
   enquire: ['Enquire', 'પૂછપરછ', 'पूछताछ'],
-  tapTower: ['Tap a tower to begin', 'શરૂ કરવા ટાવર પર ટેપ કરો', 'शुरू करने के लिए टावर पर टैप करें'],
+  tapTower: ['Tap any tower', 'કોઈપણ ટાવર પર ટેપ કરો', 'किसी भी टावर पर टैप करें'],
   dragHint: ['Drag to orbit · Pinch or scroll to zoom', 'ફેરવવા ખેંચો · ઝૂમ માટે પિંચ/સ્ક્રોલ', 'घुमाने के लिए ड्रैग · ज़ूम के लिए पिंच/स्क्रॉल'],
   tower: ['Tower', 'ટાવર', 'टावर'],
   floor: ['Floor', 'માળ', 'मंज़िल'],
@@ -15,7 +15,7 @@ const D = {
   hold: ['On hold', 'હોલ્ડ', 'होल्ड'],
   sold: ['Sold', 'વેચાયેલ', 'बिक चुका'],
   balconyView: ['Balcony view', 'બાલ્કની વ્યૂ', 'बालकनी व्यू'],
-  interior3d: ['3D interior', '3D ઇન્ટિરિયર', '3D इंटीरियर'],
+  interior3d: ['3D plan', '3D પ્લાન', '3D प्लान'],
   walkIn: ['Walk inside', 'અંદર ચાલો', 'अंदर चलें'],
   walkTitle: ['Walk the sample flat', 'સેમ્પલ ફ્લેટમાં ચાલો', 'सैंपल फ्लैट में चलें'],
   walkNote: ['Furnished like the real Vraj Platinum sample flat · light rendered in 3D · real 14th-floor view', 'અસલ સેમ્પલ ફ્લેટ જેવું ફર્નિચર · 3D લાઇટિંગ · 14મા માળનો અસલ વ્યૂ', 'असली सैंपल फ्लैट जैसा फर्नीचर · 3D लाइटिंग · 14वीं मंज़िल का असली व्यू'],
@@ -42,9 +42,9 @@ const D = {
   back: ['Back', 'પાછા', 'वापस'],
   close: ['Close', 'બંધ', 'बंद'],
   facing: ['Facing', 'દિશા', 'दिशा'],
-  height: ['Height', 'ઊંચાઈ', 'ऊंचाई'],
+  height: ['Height', 'ઊંચાઈ', 'ऊँचाई'],
   roomArea: ['Room area', 'રૂમ એરિયા', 'रूम एरिया'],
-  type: ['Type', 'ટાઈપ', 'टाइप'],
+  type: ['Type', 'ટાઇપ', 'टाइप'],
   bhk: ['2 BHK', '2 BHK', '2 BHK'],
   timeOfDay: ['Sun & time', 'સૂર્ય અને સમય', 'सूरज और समय'],
   day: ['Day', 'દિવસ', 'दिन'],
@@ -77,10 +77,10 @@ const D = {
   amenities: ['Amenities', 'સુવિધાઓ', 'सुविधाएं'],
   external: ['External', 'બાહ્ય', 'बाहरी'],
   internal: ['Internal', 'આંતરિક', 'आंतरिक'],
-  directions: ['Get directions', 'દિશાઓ મેળવો', 'दिशा-निर्देश'],
+  directions: ['Get directions', 'રસ્તો જુઓ', 'रास्ता देखें'],
   brochure: ['Brochure', 'બ્રોશર', 'ब्रोशर'],
-  loading: ['Raising six towers in 3D…', '6 ટાવર 3Dમાં ઊભા થઈ રહ્યા છે…', '6 टावर 3D में बन रहे हैं…'],
-  enter: ['Enter Vraj Platinum', 'વ્રજ પ્લેટિનમમાં પ્રવેશો', 'व्रज प्लैटिनम में प्रवेश करें'],
+  loading: ['Building the towers', 'ટાવર બની રહ્યા છે', 'टावर बन रहे हैं'],
+  enter: ['Enter', 'અંદર પ્રવેશો', 'प्रवेश करें'],
   compare: ['Compare', 'સરખામણી', 'तुलना'],
   name: ['Your name', 'તમારું નામ', 'आपका नाम'],
   phone: ['Mobile number', 'મોબાઇલ નંબર', 'मोबाइल नंबर'],
@@ -96,7 +96,7 @@ const D = {
   homesW: ['homes', 'ઘર', 'घर'],
   planTypes: ['plan types', 'પ્લાન પ્રકાર', 'प्लान प्रकार'],
   droneTour: ['Drone tour', 'ડ્રોન ટૂર', 'ड्रोन टूर'],
-  stopTour: ['Stop tour', 'ટૂર બંધ કરો', 'टूर रोकें'],
+  stopTour: ['Stop', 'બંધ કરો', 'रोकें'],
   realPhotos: ['Real photos from this side', 'આ બાજુના વાસ્તવિક ફોટા', 'इस तरफ़ की असली फ़ोटो'],
   siteToday: ['Site today', 'સાઇટ આજે', 'साइट आज'],
   sunToday: ['Direct sun on balcony', 'બાલ્કનીમાં સીધો તડકો', 'बालकनी पर सीधी धूप'],
@@ -123,13 +123,13 @@ const D = {
   playClip: ['Play real video clip', 'વાસ્તવિક વીડિયો જુઓ', 'असली वीडियो देखें'],
   actualPhotos: ['Actual sample-flat walkthrough', 'વાસ્તવિક સેમ્પલ ફ્લેટ', 'वास्तविक सैंपल फ्लैट'],
   // simplified customer journey
-  tabExplore: ['Explore', 'જુઓ', 'देखें'],
+  tabExplore: ['3D view', '3D વ્યૂ', '3D व्यू'],
   tabDrone: ['Drone', 'ડ્રોન', 'ड्रोन'],
-  tabBalcony: ['Walk-in', 'અંદર ચાલો', 'अंदर चलें'],
+  tabBalcony: ['Walk in', 'અંદર જુઓ', 'अंदर देखें'],
   tabHomes: ['Flats', 'ફ્લેટ', 'फ्लैट'],
-  allHomes: ['All 336 homes · list & filters', 'બધા 336 ઘર · યાદી અને ફિલ્ટર', 'सभी 336 घर · सूची और फ़िल्टर'],
+  allHomes: ['Find a flat', 'ફ્લેટ શોધો', 'फ्लैट खोजें'],
   tabMore: ['More', 'વધુ', 'और'],
-  balcony14: ['Balcony view · 14th floor', 'બાલ્કની વ્યૂ · 14મો માળ', 'बालकनी व्यू · 14वीं मंज़िल'],
+  balcony14: ['View from the 14th floor', '14મા માળેથી નજારો', '14वीं मंज़िल से नज़ारा'],
   balconyAB: ['Tower A & B · road side · real 360°', 'ટાવર A અને B · રોડ સાઇડ · વાસ્તવિક 360°', 'टावर A और B · रोड साइड · असली 360°'],
   tapToWalk: ['Tap the circles on the floor to walk from room to room', 'રૂમથી રૂમ જવા ફ્લોર પરના વર્તુળ પર ટૅપ કરો', 'एक कमरे से दूसरे में जाने के लिए फ़र्श के गोलों पर टैप करें'],
   turnInside: ['turn around and tap “Living room” to walk inside', 'પાછળ ફરો અને અંદર જવા “Living room” પર ટૅપ કરો', 'पीछे मुड़ें और अंदर जाने के लिए “Living room” पर टैप करें'],
@@ -139,7 +139,7 @@ const D = {
   room_dining: ['Kitchen & dining', 'કિચન અને ડાઇનિંગ', 'किचन और डाइनिंग'],
   room_master: ['Master bedroom', 'માસ્ટર બેડરૂમ', 'मास्टर बेडरूम'],
   room_bed2: ['Bedroom 2', 'બેડરૂમ 2', 'बेडरूम 2'],
-  walkthrough: ['360° walkthrough · inside the flat', '360° વૉકથ્રૂ · ફ્લેટની અંદર', '360° वॉकथ्रू · फ़्लैट के अंदर'],
+  walkthrough: ['Walk inside the flat', 'ફ્લેટની અંદર ફરો', 'फ्लैट के अंदर घूमें'],
   demoFlat: ['Demo flat · 360° walkthrough', 'ડેમો ફ્લેટ · 360° વૉકથ્રૂ', 'डेमो फ़्लैट · 360° वॉकथ्रू'],
   demoNote: ['Tap the circles on the floor to walk · drag to look around · same finishes in every flat; the view outside the windows is real (14th floor)', 'ચાલવા માટે ફ્લોર પરના વર્તુળ પર ટૅપ કરો · ફરવા માટે ખેંચો · દરેક ફ્લેટમાં સમાન ફિનિશ; બારીની બહારનો વ્યૂ વાસ્તવિક છે (14મો માળ)', 'चलने के लिए फ़र्श के गोलों पर टैप करें · घूमने के लिए खींचें · हर फ़्लैट में एक जैसी फ़िनिश; खिड़की के बाहर का व्यू असली है (14वीं मंज़िल)'],
   balconyNote: ['360° · outside view stitched from real photos & video taken on the 14th-floor balcony of Tower A/B (23 Nov 2026); the flat behind you is a 3D render · tap “Living room” to walk inside', '360° · બહારનો વ્યૂ ટાવર A/B ના 14મા માળની બાલ્કનીથી લીધેલા વાસ્તવિક ફોટો અને વીડિયોથી બનાવેલ (23 નવે 2026); પાછળનો રૂમ 3D રેન્ડર છે', '360° · बाहर का व्यू टावर A/B की 14वीं मंज़िल की बालकनी से लिए असली फ़ोटो और वीडियो से बना (23 नवं 2026); पीछे का कमरा 3D रेंडर है'],
@@ -152,9 +152,9 @@ const D = {
   step1t: ['Watch the drone tour', 'ડ્રોન ટૂર જુઓ', 'ड्रोन टूर देखें'],
   step1d: ['A one-minute flight through the project and the real neighbourhood.', 'પ્રોજેક્ટ અને આસપાસના વિસ્તારની એક મિનિટની ઉડાન.', 'प्रोजेक्ट और आस-पास के इलाक़े की एक मिनट की उड़ान।'],
   step2t: ['Pick your home', 'તમારું ઘર પસંદ કરો', 'अपना घर चुनें'],
-  step2d: ['Tap a tower, then a floor, then a flat — see its plan, size and status.', 'ટાવર, પછી માળ, પછી ફ્લેટ પર ટેપ કરો — પ્લાન, સાઇઝ અને સ્ટેટસ જુઓ.', 'टावर, फिर मंज़िल, फिर फ्लैट पर टैप करें — प्लान, साइज़ और स्टेटस देखें।'],
+  step2d: ['Tap a tower, then a floor, then a flat to see its plan, size and price.', 'ટાવર, પછી માળ, પછી ફ્લેટ પર ટેપ કરો. પ્લાન, સાઇઝ અને કિંમત જુઓ.', 'टावर, फिर मंज़िल, फिर फ्लैट पर टैप करें। प्लान, साइज़ और कीमत देखें।'],
   step3t: ['Walk inside the sample flat', 'સેમ્પલ ફ્લેટમાં અંદર ચાલો', 'सैंपल फ्लैट के अंदर चलें'],
-  step3d: ['Tap Walk-in to move through every room in 3D and step onto the balcony with the real 14th-floor view.', 'વૉક-ઇન દબાવો — દરેક રૂમમાં 3D માં ફરો અને 14મા માળના વાસ્તવિક વ્યૂ સાથે બાલ્કનીમાં જાઓ.', 'वॉक-इन दबाएँ — हर कमरे में 3D में घूमें और 14वीं मंज़िल के असली व्यू वाली बालकनी पर जाएँ।'],
+  step3d: ['Move through every room and step out to the 14th-floor view.', 'દરેક રૂમમાં ફરો અને 14મા માળની બાલ્કનીનો નજારો જુઓ.', 'हर कमरे में घूमें और 14वीं मंज़िल की बालकनी का नज़ारा देखें।'],
   step4t: ['Enquire on WhatsApp', 'WhatsApp પર પૂછો', 'WhatsApp पर पूछें'],
   step4d: ['Send your chosen flat to the sales team in one tap.', 'પસંદ કરેલ ફ્લેટ એક ટેપમાં સેલ્સ ટીમને મોકલો.', 'चुना हुआ फ्लैट एक टैप में सेल्स टीम को भेजें।'],
   tapToSkip: ['Tap anywhere to stop', 'રોકવા માટે ક્યાંય પણ ટેપ કરો', 'रोकने के लिए कहीं भी टैप करें'],
@@ -166,7 +166,7 @@ D.measure[2] = 'कमरों के माप';
 
 function readLang(): Lang {
   try { const v = localStorage.getItem('vp-lang'); if (v === 'en' || v === 'gu' || v === 'hi') return v; } catch { /* private mode */ }
-  return 'en';
+  return 'gu';   // Surat first: Gujarati unless the visitor picked another language
 }
 let lang: Lang = readLang();
 const listeners: (() => void)[] = [];
@@ -180,3 +180,8 @@ export function setLang(l: Lang) {
 }
 export function onLang(f: () => void) { listeners.push(f); }
 export type Key = keyof typeof D;
+/** one-off strings next to where they are used: tx(English, ગુજરાતી, हिन्दी) */
+export const tx = (en: string, gu: string, hi: string) => (lang === 'en' ? en : lang === 'gu' ? gu : hi);
+export const sqft = (n: number | string) => `${n} ${tx('sq ft', 'ચો. ફૂટ', 'वर्ग फुट')}`;
+export const typ = (k: string) => `${t('type')} ${k}`;
+export const locale = () => (lang === 'en' ? 'en-IN' : lang === 'gu' ? 'gu-IN-u-nu-latn' : 'hi-IN-u-nu-latn');

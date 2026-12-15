@@ -5,7 +5,8 @@
 import { UNITS, UNIT_BY_ID, type Unit } from '../data/units';
 import { PROJECT } from '../data/project';
 import { L, TAG3, DIR3, NEARBY3, AMENITIES3 } from '../data/i18nContent';
-import { getLang } from '../ui/i18n';
+import { getLang, sqft, typ, locale } from '../ui/i18n';
+import { icon } from '../ui/icons';
 import { sales, getRole, meBroker, viaBroker } from './store';
 import { emiFor, inr, lakhTxt } from './pricing';
 import { slotChoices } from './slots';
@@ -98,19 +99,27 @@ export function mountAssistant(h: Hooks) {
   const fab = document.createElement('button');
   fab.id = 'aiFab';
   fab.className = 'ai-fab';
-  fab.innerHTML = `<span class="spark">✦</span><span class="lbl">Ask AI</span>`;
   fab.onclick = () => toggle();
   document.body.appendChild(fab);
   root = document.createElement('section');
   root.id = 'ai';
   root.className = 'ai panel hidden';
-  root.innerHTML = `
-    <header><div><div class="eyebrow">Vraj Platinum · AI</div><b>Ask in ગુજરાતી, हिन्दी or English</b></div><button class="x" aria-label="Close">×</button></header>
-    <div class="ai-log" id="aiLog"></div>
-    <div class="ai-sug" id="aiSug"></div>
-    <form class="ai-in" id="aiForm"><button type="button" class="mic" id="aiMic" title="Speak" aria-label="Speak">🎤</button><input id="aiQ" autocomplete="off" placeholder="e.g. ગાર્ડન ફેસિંગ, 9 માળ ઉપર, 36 લાખ સુધી"><button class="btn primary sm" type="submit">Send</button></form>
-    <small class="ai-note">Demo AI: answers only from this project's data. Prices shown are a sample list.</small>`;
   document.body.appendChild(root);
+  relabel();
+}
+
+/** (re)build the panel in the current language */
+export function relabel() {
+  if (!root) return;
+  const l = getLang() as Lang;
+  const fab = document.getElementById('aiFab')!;
+  fab.innerHTML = `${icon('spark')}<span class="lbl">${tr(l, 'Ask AI', 'AIને પૂછો', 'AI से पूछें')}</span>`;
+  root.innerHTML = `
+    <header><div><b>${tr(l, 'Ask about a flat', 'ફ્લેટ વિશે પૂછો', 'फ्लैट के बारे में पूछें')}</b><small>${tr(l, 'In Gujarati, Hindi or English', 'ગુજરાતી, હિન્દી કે અંગ્રેજીમાં', 'गुजराती, हिन्दी या अंग्रेज़ी में')}</small></div><button class="x" aria-label="${tr(l, 'Close', 'બંધ', 'बंद')}">${icon('x')}</button></header>
+    <div class="ai-log" id="aiLog" aria-live="polite"></div>
+    <div class="ai-sug" id="aiSug"></div>
+    <form class="ai-in" id="aiForm"><button type="button" class="mic" id="aiMic" aria-label="${tr(l, 'Speak', 'બોલો', 'बोलें')}">${icon('mic')}</button><input id="aiQ" autocomplete="off" aria-label="${tr(l, 'Your question', 'તમારો પ્રશ્ન', 'आपका सवाल')}" placeholder="${tr(l, 'Garden facing, under 36 lakh', 'ગાર્ડન ફેસિંગ, 36 લાખ સુધી', 'गार्डन फेसिंग, 36 लाख तक')}"><button class="btn primary" type="submit" aria-label="${tr(l, 'Send', 'મોકલો', 'भेजें')}">${icon('send')}</button></form>
+    <small class="ai-note">${tr(l, 'Demo. Answers come only from this project’s data; prices are samples.', 'ડેમો. જવાબ ફક્ત આ પ્રોજેક્ટના ડેટામાંથી; કિંમત નમૂના માટે છે.', 'डेमो। जवाब सिर्फ़ इस प्रोजेक्ट के डेटा से; कीमत नमूने के लिए है।')}</small>`;
   root.querySelector<HTMLElement>('.x')!.onclick = () => toggle(false);
   root.querySelector<HTMLFormElement>('#aiForm')!.onsubmit = (e) => { e.preventDefault(); const i = root!.querySelector<HTMLInputElement>('#aiQ')!; if (i.value.trim()) { ask(i.value.trim()); i.value = ''; } };
   setupMic();
@@ -122,7 +131,7 @@ export function toggle(on?: boolean) {
   const show = on ?? root.classList.contains('hidden');
   root.classList.toggle('hidden', !show);
   document.body.classList.toggle('ai-open', show);
-  if (show) setTimeout(() => root!.querySelector<HTMLInputElement>('#aiQ')?.focus(), 50);
+  if (show && matchMedia('(pointer: fine)').matches && !document.body.classList.contains('presenting')) setTimeout(() => root!.querySelector<HTMLInputElement>('#aiQ')?.focus(), 50);
 }
 
 function greet() {
@@ -134,7 +143,10 @@ function greet() {
 }
 function suggestions(list?: string[]) {
   const el = root!.querySelector('#aiSug')!;
-  const s = list ?? ['ગાર્ડન ફેસિંગ, 9 માળ ઉપર, 36 લાખ સુધી', 'East facing under 35 lakh', '10 मंज़िल के ऊपर गार्डन फेसिंग', 'EMI for 35 lakh', 'Book a site visit', 'ક્યાં છે પ્રોજેક્ટ?'];
+  const l = getLang() as Lang;
+  const s = list ?? (l === 'gu' ? ['ગાર્ડન ફેસિંગ, 9 માળ ઉપર, 36 લાખ સુધી', 'પૂર્વ દિશા, 35 લાખ સુધી', '35 લાખનો હપ્તો કેટલો?', 'સાઇટ વિઝિટ બુક કરો', 'પ્રોજેક્ટ ક્યાં છે?']
+    : l === 'hi' ? ['गार्डन फेसिंग, 9 मंज़िल के ऊपर, 36 लाख तक', 'पूर्व दिशा, 35 लाख तक', '35 लाख की किस्त कितनी?', 'साइट विज़िट बुक करें', 'प्रोजेक्ट कहाँ है?']
+    : ['Garden facing, above 9th floor, under 36 lakh', 'East facing under 35 lakh', 'EMI for 35 lakh', 'Book a site visit', 'Where is the project?']);
   el.innerHTML = s.map((x) => `<button class="chip">${x}</button>`).join('');
   el.querySelectorAll<HTMLElement>('button').forEach((b) => (b.onclick = () => ask(b.textContent!)));
 }
@@ -153,9 +165,9 @@ function bot(html: string) { return add('bot', html); }
 function unitRow(u: Unit, l: Lang) {
   const p = sales.price(u.id);
   return `<div class="ai-unit" data-u="${u.id}">
-    <div><b>${u.id}</b> <span class="muted">· ${tr(l, 'Floor', 'માળ', 'मंज़िल')} ${u.floor} · Type ${u.type}</span><br>
-    <small>${L(TAG3[u.tag])} · ${L(DIR3[u.facing])} · ${u.roomArea} sq ft</small><br>
-    <small><b>${lakhTxt(p)}</b> · EMI ${inr(emiFor(p))}/${tr(l, 'mo', 'મહિને', 'महीना')}</small></div>
+    <div><b>${u.id}</b> <span class="muted">${tr(l, 'Floor', 'માળ', 'मंज़िल')} ${u.floor}, ${typ(u.type)}</span><br>
+    <small>${L(TAG3[u.tag])}, ${sqft(u.roomArea)}</small><br>
+    <small><b>${lakhTxt(p)}</b>, EMI ${inr(emiFor(p))}</small></div>
     <div class="ai-acts"><button class="btn sm" data-a="show">${tr(l, 'Show in 3D', '3Dમાં જુઓ', '3D में देखें')}</button><button class="btn sm primary" data-a="visit">${tr(l, 'Book visit', 'વિઝિટ બુક', 'विज़िट बुक')}</button></div>
   </div>`;
 }
@@ -187,7 +199,7 @@ function answer(s: string, raw: string, l: Lang) {
     return;
   }
   if (/where|location|address|kyan|ક્યાં|કયાં|સરનામ|कहाँ|कहां|पता|map|nearby|najik|નજીક|पास/.test(s) && qEmpty(q)) {
-    bot(`${l === 'gu' ? PROJECT.addressGu : PROJECT.address}<br><small>${NEARBY3.slice(0, 4).map((n) => L(n.t)).join(' · ')}</small><br><a class="btn sm" href="${PROJECT.mapsUrl}" target="_blank" rel="noopener">📍 ${tr(l, 'Directions', 'દિશા', 'रास्ता')}</a>`);
+    bot(`${l === 'gu' ? PROJECT.addressGu : PROJECT.address}<br><small>${NEARBY3.slice(0, 4).map((n) => L(n.t)).join(' · ')}</small><br><a class="btn sm" href="${PROJECT.mapsUrl}" target="_blank" rel="noopener">${icon('pin')}${tr(l, 'Directions', 'રસ્તો', 'रास्ता')}</a>`);
     return;
   }
   if (/amenit|સુવિધ|सुविध|facility|facilities|parking|પાર્કિંગ|पार्किंग|lift|security|cctv/.test(s) && qEmpty(q)) {
@@ -242,11 +254,11 @@ function askContact() {
     const broker = getRole() === 'broker' ? meBroker() : viaBroker ?? undefined;
     const r = sales.bookVisit(n, p, pendingVisit?.unit, pendingVisit?.slot ?? Date.now() + 86400000, broker);
     f.querySelector('button')!.setAttribute('disabled', '');
-    const when = new Date(r.visit.slot).toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
-    const msg = `Site visit booked: Vraj Platinum${r.visit.unit ? ' flat ' + r.visit.unit : ''}, ${when}. Name: ${n}. Ref ${r.visit.id}${broker ? ' · CP-' + broker.toUpperCase() : ''}`;
-    bot(`✅ ${tr(l, 'Booked', 'બુક થઈ ગયું', 'बुक हो गया')}: <b>${when}</b>${r.visit.unit ? ` · ${r.visit.unit}` : ''}<br><small>${tr(l, 'The sales team and your advisor can see it now. A reminder goes on WhatsApp.', 'સેલ્સ ટીમ અને તમારા એડવાઇઝર હવે જોઈ શકે છે. WhatsApp પર રિમાઇન્ડર આવશે.', 'सेल्स टीम और आपके एडवाइज़र अब देख सकते हैं। WhatsApp पर रिमाइंडर आएगा।')}</small><br>
-      <a class="btn sm wa" target="_blank" rel="noopener" href="https://wa.me/${PROJECT.phone.replace('+', '')}?text=${encodeURIComponent(msg)}">WhatsApp confirmation</a>`);
-    hooks.toast('Site visit booked · ' + r.visit.id);
+    const when = new Date(r.visit.slot).toLocaleString(locale(), { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+    const msg = `${tr(l, 'Site visit booked: Vraj Platinum', 'સાઇટ વિઝિટ બુક: વ્રજ પ્લેટિનમ', 'साइट विज़िट बुक: व्रज प्लैटिनम')}${r.visit.unit ? ' ' + r.visit.unit : ''}, ${when}, ${n}. Ref ${r.visit.id}${broker ? ' · CP-' + broker.toUpperCase() : ''}`;
+    bot(`${tr(l, 'Booked', 'બુક થઈ ગયું', 'बुक हो गया')}: <b>${when}</b>${r.visit.unit ? ` · ${r.visit.unit}` : ''}<br><small>${tr(l, 'The sales team can see it in the builder console.', 'સેલ્સ ટીમ બિલ્ડર કન્સોલમાં જોઈ શકે છે.', 'सेल्स टीम इसे बिल्डर कंसोल में देख सकती है।')}</small><br>
+      <a class="btn sm wa" target="_blank" rel="noopener" href="https://wa.me/${PROJECT.phone.replace('+', '')}?text=${encodeURIComponent(msg)}">${icon('wa')}WhatsApp</a>`);
+    hooks.toast(`${tr(l, 'Site visit booked', 'સાઇટ વિઝિટ બુક થઈ', 'साइट विज़िट बुक हुई')}, ${r.visit.id}`);
     pendingVisit = null;
   };
 }

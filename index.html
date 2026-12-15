@@ -1,49 +1,73 @@
 <!doctype html>
-<html lang="en">
+<html lang="gu">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1" />
-  <title>Vraj Platinum · 2-BHK Superior Living, Sarthana, Surat · 3D Residence Explorer</title>
-  <meta name="description" content="Explore Vraj Platinum in 3D: six G+14 towers on the 100 ft Sarthana–Gadhpur Road, Surat. Drone tour, pick a tower, floor and flat, see the real 14th-floor balcony view, walk the furnished 3D interior and calculate cost & EMI." />
-  <meta name="theme-color" content="#0b0f14" />
-  <meta property="og:title" content="Vraj Platinum · 3D Residence Explorer" />
-  <meta property="og:description" content="Six G+14 towers · 2-BHK superior living · Sarthana, Surat. Real balcony view from the 14th floor." />
-  <meta property="og:image" content="/img/night.jpg" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>વ્રજ પ્લેટિનમ · Vraj Platinum · 2 BHK, Sarthana, Surat · 3D</title>
+  <meta name="description" content="વ્રજ પ્લેટિનમ 3Dમાં જુઓ: સરથાણા-ગઢપુર 100 ફૂટ રોડ પર G+14 માળના 6 ટાવર. Explore Vraj Platinum, Surat in 3D: drone tour, tower, floor and flat, walk-in sample flat, the real 14th-floor view, cost & EMI." />
+  <meta name="theme-color" content="#e6ebf0" />
+  <meta property="og:title" content="વ્રજ પ્લેટિનમ · Vraj Platinum in 3D" />
+  <meta property="og:description" content="G+14 માળના 6 ટાવર · 336 ઘર · સરથાણા, સુરત" />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="https://vraj-2.vercel.app/img/night.jpg" />
+  <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" href="/img/logo.png" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&family=Noto+Sans+Gujarati:wght@400;600;700&family=Noto+Sans+Devanagari:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link rel="apple-touch-icon" href="/img/icon-192.png" />
+  <link rel="preload" href="/fonts/anek-gu.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/fonts/anek-lat.woff2" as="font" type="font/woff2" crossorigin />
 </head>
-<body>
-  <canvas id="c" tabindex="0" aria-label="Interactive 3D model of Vraj Platinum"></canvas>
+<body class="opening">
+  <canvas id="c" tabindex="0" aria-label="Vraj Platinum 3D"></canvas>
+  <div id="vig"></div>
   <div class="labels" id="labels"></div>
   <div class="labels" id="roomLabels"></div>
 
   <div id="loader">
     <div class="ld">
-      <img src="/img/logo.png" alt="Vraj Platinum" />
+      <img class="ld-logo" src="/img/logo.png" width="761" height="383" alt="Vraj Platinum" />
+      <svg id="elev" viewBox="0 0 640 250" aria-hidden="true"></svg>
       <div class="bar"><i id="ldBar"></i></div>
-      <p id="ldText">Raising six towers in 3D…</p>
-      <button class="btn primary enter" id="enterBtn">Enter Vraj Platinum</button>
-      <div class="by">A Vraj Group project</div>
-      <a class="ks-credit" href="https://www.kapadiya.tech/" target="_blank" rel="noopener" aria-label="Built by PinYourSite, Kapadiya &amp; Sons. Visit kapadiya.tech">
-        <span class="ks-mark" aria-hidden="true">K<i>&amp;</i>S</span>
-        <span class="ks-txt"><small>Built by PinYourSite</small><b>Kapadiya &amp; Sons</b></span>
-        <span class="ks-go">kapadiya.tech <span aria-hidden="true">↗</span></span>
-      </a>
+      <p id="ldText">ટાવર બની રહ્યા છે</p>
+      <button class="btn big enter" id="enterBtn">અંદર પ્રવેશો</button>
+      <a class="ks-credit" href="https://www.kapadiya.tech/" target="_blank" rel="noopener"><span class="ks-mark" aria-hidden="true">K&amp;S</span><span>PinYourSite by <b>Kapadiya &amp; Sons</b></span></a>
     </div>
   </div>
+  <script>
+    /* front elevation, drawn floor by floor while the 3D model downloads */
+    (function () {
+      var NS = 'http://www.w3.org/2000/svg', svg = document.getElementById('elev'), top = 22, fh = 14.6, base = top + 14 * fh, out = '';
+      var r = function (x, y, w, h, a) { return '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" ' + a + '/>'; };
+      var seed = 7, rnd = function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+      for (var f = 1; f <= 14; f++) {
+        var y = base - f * fh, g = '';
+        [[86, 206], [348, 206]].forEach(function (b) {
+          for (var i = 0; i < 4; i++) {
+            var x = b[0] + 14 + i * 47.5;
+            g += r(x, y + 2.2, 36, fh - 4.4, 'fill="' + (rnd() > .8 ? '#f2bd1d" opacity=".75' : '#0b4c87" opacity="' + (.1 + rnd() * .2).toFixed(2)) + '"');
+            g += r(x - 2, y + fh - 5, 40, 3.4, 'fill="#fff" stroke="#0b2340" stroke-width=".8"');
+          }
+          for (var k = 0; k < 5; k++) g += r(b[0] + k * 47.5, y, 11.5, fh, 'fill="#34465c"');
+        });
+        out += '<g class="fl" data-f="' + f + '">' + g + '</g>';
+      }
+      var roof = '';
+      [[86, 206], [348, 206]].forEach(function (b) { roof += r(b[0] - 6, top - 9, b[1] + 6, 3, 'fill="#0b4c87"'); for (var i = 0; i < 6; i++) roof += r(b[0] + i * 39, top - 6, 1.2, 6, 'fill="#34465c"'); });
+      out += '<g class="fl" data-f="15">' + roof + '</g>';
+      [[86, 206], [348, 206]].forEach(function (b) { for (var i = 0; i < 5; i++) out += r(b[0] + i * 47.5 + 1, base, 9, 12, 'fill="#34465c"'); });
+      out += '<path d="M0 ' + (base + 12.5) + 'H640" stroke="#0b2340" stroke-width="1.2"/>';
+      [20, 48, 318, 584, 614].forEach(function (x, i) { out += '<path d="M' + x + ' ' + (base + 12) + 'v-14" stroke="#34465c" stroke-width="1.4"/><circle cx="' + x + '" cy="' + (base - 9) + '" r="' + (9 + (i % 2) * 2.5) + '" fill="#8fbe3f" opacity=".55"/>'; });
+      svg.innerHTML = out;
+      window.__elev = function (p) { var n = p * 15; svg.querySelectorAll('.fl').forEach(function (e) { if (+e.dataset.f <= n) e.classList.add('on'); }); document.getElementById('ldBar').style.transform = 'scaleX(' + Math.max(.02, p) + ')'; };
+      window.__elev(.04);
+    })();
+  </script>
 
-  <header id="top" class="panel">
-    <a class="brand" href="#/" aria-label="Vraj Platinum home">
-      <img src="/img/logo.png" alt="" />
-      <div><b>Vraj Platinum</b><small>2-BHK Superior Living · Sarthana, Surat</small></div>
-    </a>
-    <div class="top-right">
-      <select class="lang" id="lang" aria-label="Language">
-        <option value="en">EN</option><option value="gu">ગુજ</option><option value="hi">हिं</option>
-      </select>
-      <button class="btn primary enq" id="enqTop"></button>
+  <div id="title" aria-live="polite"><b></b><span></span></div>
+  <header id="top">
+    <a class="brand panel" href="#/" aria-label="Vraj Platinum"><img src="/img/logo.png" alt="" /><div><b></b><small></small></div></a>
+    <div class="top-right panel">
+      <div class="seg3" id="lang" role="group" aria-label="Language"><button data-l="gu" lang="gu">ગુજ</button><button data-l="hi" lang="hi">हिं</button><button data-l="en" lang="en">EN</button></div>
+      <button class="btn wa enq" id="enqTop"></button>
     </div>
   </header>
 
@@ -51,16 +75,16 @@
   <aside id="card" class="panel hidden"></aside>
   <div id="hud" class="hud panel hidden"></div>
   <div id="chips" class="room-chips panel hidden"></div>
-  <div id="hint"></div>
+  <div id="hint" role="status"></div>
   <div id="tourCap" class="tourcap hidden"></div>
-  <div class="tourui hidden"><div class="tbar"><i id="tourBar"></i></div><button class="btn sm" id="tourSkip">■ Stop</button></div>
+  <div class="tourui hidden"><div class="tbar"><i id="tourBar"></i></div><button class="btn sm" id="tourSkip"></button></div>
   <div id="balFade"></div>
   <nav id="tabs" class="panel" aria-label="Main"></nav>
   <div id="guide" class="hidden"></div>
   <div id="dock" class="panel"></div>
-  <div id="modal"><div class="sheet panel" id="sheet"></div></div>
-  <a class="ks-pill panel" href="https://www.kapadiya.tech/" target="_blank" rel="noopener" aria-label="Built by Kapadiya &amp; Sons. Visit kapadiya.tech"><span class="ks-mark" aria-hidden="true">K<i>&amp;</i>S</span><span>Built by <b>Kapadiya &amp; Sons</b></span><span class="ks-arrow" aria-hidden="true">↗</span></a>
-  <div class="attrib" id="attrib">Map data © OpenStreetMap contributors · Land cover derived from Esri World Imagery (satellite view © Esri, Maxar, Earthstar Geographics) · Renders &amp; plans © Vraj Group</div>
+  <div id="modal"><div class="sheet panel" id="sheet" role="dialog" aria-modal="true"></div></div>
+  <a class="ks-pill panel" href="https://www.kapadiya.tech/" target="_blank" rel="noopener"><span class="ks-mark" aria-hidden="true">K&amp;S</span><span>PinYourSite by <b>Kapadiya &amp; Sons</b></span></a>
+  <div class="attrib" id="attrib">Map © OpenStreetMap contributors · Land cover from Esri World Imagery</div>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

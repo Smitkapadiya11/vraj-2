@@ -1,5 +1,6 @@
 // SAMPLE price list for the demo. The builder replaces this with the real list (or edits prices in the console).
 import type { Unit } from '../data/units';
+import { tx } from '../ui/i18n';
 
 const BASE: Record<Unit['type'], number> = { A: 33.4, B: 33.9, C: 33.0 };      // ₹ lakh on the 1st floor
 const TAG_PREMIUM: Record<string, number> = {
@@ -12,7 +13,7 @@ export function samplePrice(u: Unit) {
   return Math.round(v * 20) / 20;
 }
 
-export const lakhTxt = (l: number) => `₹${l.toFixed(2).replace(/\.?0+$/, '')} L`;
+export const lakhTxt = (l: number) => `₹${l.toFixed(2).replace(/\.?0+$/, '')} ${tx('lakh', 'લાખ', 'लाख')}`;
 
 /** Monthly EMI for an 80 % loan at 8.5 % over 20 years (indicative). */
 export function emiFor(lakh: number, loanPct = 80, rate = 8.5, years = 20) {

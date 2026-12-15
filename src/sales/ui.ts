@@ -3,8 +3,9 @@
 import QRCode from 'qrcode';
 import { UNITS, UNIT_BY_ID, unitsOf, type Unit, type Status } from '../data/units';
 import { PROJECT, PLANS, PLAN_IMG } from '../data/project';
-import { L, TAG3, DIR3 } from '../data/i18nContent';
-import { getLang } from '../ui/i18n';
+import { L, TAG3, DIR3, room, PROJECT_NAME, PLACE } from '../data/i18nContent';
+import { onLang, tx as tr, sqft, typ, locale } from '../ui/i18n';
+import { icon } from '../ui/icons';
 import { sales, getRole, setRole, onRole, meBroker, viaBroker, fmtLeft, maskPhone, HOLD_MIN, EXTEND_MIN, LOCK_DAYS, T, startSimulator, stopSimulator, appLink, type Role } from './store';
 import { lakhTxt, emiFor, inr } from './pricing';
 import { heatCss, heatHex } from './heat';
@@ -23,10 +24,13 @@ export interface SalesApi {
   rerender: () => void;
   showHeat: (colorOf: ((u: Unit) => number) | null) => void;
   isMobile: boolean;
+  stage: {
+    opening(): Promise<void>; drone(): void; stopDrone(): void; walk(at: 'door' | 'balcony'): Promise<void>; leave(): void; light(night: boolean): void;
+    cost(id: string): void; frame(): void;
+  };
 }
 let api: SalesApi;
 const EMBED = new URLSearchParams(location.search).has('embed');
-const tr = (en: string, gu: string, hi: string) => ({ en, gu, hi }[getLang()] ?? en);
 const $ = <E extends HTMLElement = HTMLElement>(s: string, r: ParentNode = document) => r.querySelector(s) as E | null;
 const bname = (slug?: string) => (slug ? sales.broker(slug)?.name ?? slug : '');
 const STATUS_TXT: Record<Status, () => string> = { available: () => tr('Available', 'ઉપલબ્ધ', 'उपलब्ध'), hold: () => tr('On hold', 'હોલ્ડ', 'होल्ड'), sold: () => tr('Booked', 'બુક', 'बुक') };
@@ -49,11 +53,11 @@ export function trackOpen(id: string | null) {
 }
 export function unitExtra(u: Unit) {
   const h = sales.activeHold(u.id);
-  return ` · ${lakhTxt(sales.price(u.id))}${h ? ` · <span class="sx-t" data-until="${h.until}">${fmtLeft(h.until - Date.now())}</span>` : ''}`;
+  return `<b class="pr">${lakhTxt(sales.price(u.id))}</b>${h ? ` · <span class="sx-t" data-until="${h.until}">${fmtLeft(h.until - Date.now())}</span>` : ''}`;
 }
 export function floorExtra(tower: string, f: number) {
   const us = unitsOf(tower, f).filter((u) => u.status === 'available');
-  return us.length ? `<small class="fx">${us.length} ${tr('free', 'ખાલી', 'खाली')} · ${tr('from', 'થી', 'से')} ${lakhTxt(Math.min(...us.map((u) => sales.price(u.id))))}</small>` : `<small class="fx none">${tr('none free', 'કોઈ ખાલી નથી', 'कोई खाली नहीं')}</small>`;
+  return us.length ? `<span class="fx">${lakhTxt(Math.min(...us.map((u) => sales.price(u.id))))}${tr('+', 'થી', ' से')}</span>` : `<span class="fx none">${tr('none free', 'ખાલી નથી', 'खाली नहीं')}</span>`;
 }
 
 export function cardSalesHtml(u: Unit) {
@@ -65,17 +69,20 @@ export function cardSalesHtml(u: Unit) {
   const hv = heat.map.get(u.id) ?? 0;
   const raw = heat.raw.get(u.id);
   let holdHtml = '';
-  if (h && mine) holdHtml = `<div class="sx-hold mine">🔒 ${tr('Your hold for', 'તમારો હોલ્ડ', 'आपका होल्ड')} <b>${h.client}</b> · <b class="sx-t" data-until="${h.until}">${fmtLeft(h.until - Date.now())}</b> ${tr('left', 'બાકી', 'बाकी')}
-      <div class="sx-row">${h.extended ? '' : `<button class="btn sm" id="sxExt">+${EXTEND_MIN} min</button>`}<button class="btn sm" id="sxRel">${tr('Release', 'છોડો', 'छोड़ें')}</button></div></div>`;
-  else if (h) holdHtml = `<div class="sx-hold">🔒 ${role === 'builder' ? `${tr('Held by', 'હોલ્ડ:', 'होल्ड:')} <b>${bname(h.broker)}</b> ${tr('for', 'માટે', 'के लिए')} ${h.client} · ` : `${tr("On hold for another partner's client", 'બીજા પાર્ટનરના ગ્રાહક માટે હોલ્ડ', 'दूसरे पार्टनर के ग्राहक के लिए होल्ड')} · `}${tr('frees in', 'છૂટશે', 'खुलेगा')} <b class="sx-t" data-until="${h.until}">${fmtLeft(h.until - Date.now())}</b>${role === 'builder' ? `<div class="sx-row"><button class="btn sm" id="sxRel">${tr('Release now', 'હમણાં છોડો', 'अभी छोड़ें')}</button></div>` : ''}</div>`;
+  if (h && mine) holdHtml = `<div class="sx-hold mine">${icon('lock')}${tr('Your hold for', 'તમારો હોલ્ડ', 'आपका होल्ड')} <b>${h.client}</b> · <b class="sx-t" data-until="${h.until}">${fmtLeft(h.until - Date.now())}</b> ${tr('left', 'બાકી', 'बाकी')}
+      <div class="sx-row">${h.extended ? '' : `<button class="btn sm" id="sxExt">+${EXTEND_MIN} ${tr('min', 'મિનિટ', 'मिनट')}</button>`}<button class="btn sm" id="sxRel">${tr('Release', 'છોડો', 'छोड़ें')}</button></div></div>`;
+  else if (h) holdHtml = `<div class="sx-hold">${icon('lock')}${role === 'builder' ? `${tr('Held by', 'હોલ્ડ:', 'होल्ड:')} <b>${bname(h.broker)}</b> ${tr('for', 'માટે', 'के लिए')} ${h.client} · ` : `${tr("On hold for another partner's client", 'બીજા પાર્ટનરના ગ્રાહક માટે હોલ્ડ', 'दूसरे पार्टनर के ग्राहक के लिए होल्ड')} · `}${tr('frees in', 'છૂટશે', 'खुलेगा')} <b class="sx-t" data-until="${h.until}">${fmtLeft(h.until - Date.now())}</b>${role === 'builder' ? `<div class="sx-row"><button class="btn sm" id="sxRel">${tr('Release now', 'હમણાં છોડો', 'अभी छोड़ें')}</button></div>` : ''}</div>`;
   const kv = `<div class="sx-kv"><div><small>${tr('Price', 'કિંમત', 'कीमत')} <i>${tr('sample', 'નમૂનો', 'नमूना')}</i></small><b>${lakhTxt(p)}</b></div><div><small>EMI ${tr('from', 'થી', 'से')}</small><b>${inr(emiFor(p))}</b></div>
     ${role !== 'buyer' ? `<div><small>${tr('Interest', 'રસ', 'रुचि')}</small><b style="color:${heatCss(hv)}">${Math.round(hv * 100)}<span class="muted" style="font-size:11px;font-weight:600"> · ${raw?.opens ?? 0} ${tr('views', 'વ્યૂ', 'व्यू')}</span></b></div>` : ''}</div>`;
   let acts = '';
-  if (role === 'buyer') acts = `<button class="btn primary" id="sxVisit">📅 ${tr('Book site visit', 'સાઇટ વિઝિટ બુક', 'साइट विज़िट बुक')}</button>`;
-  if (role === 'broker') acts = (u.status === 'available' && !h ? `<button class="btn primary" id="sxHold">🔒 ${tr('Hold for my client', 'મારા ગ્રાહક માટે હોલ્ડ', 'मेरे ग्राहक के लिए होल्ड')} · ${HOLD_MIN} min</button>` : '')
-    + `<button class="btn" id="sxVisit">📅 ${tr('Book visit for client', 'ગ્રાહક માટે વિઝિટ', 'ग्राहक के लिए विज़िट')}</button><a class="btn" id="sxShare" href="${waHref(unitShareText(u))}" target="_blank" rel="noopener">📤 ${tr('Send to client', 'ગ્રાહકને મોકલો', 'ग्राहक को भेजें')}</a>`;
+  if (role === 'broker') acts = (u.status === 'available' && !h ? `<button class="btn primary" id="sxHold">${icon('lock')}${tr('Hold for my client', 'મારા ગ્રાહક માટે હોલ્ડ', 'मेरे ग्राहक के लिए होल्ड')} · ${HOLD_MIN} ${tr('min', 'મિનિટ', 'मिनट')}</button>` : '')
+    + `<button class="btn" id="sxVisit">${icon('cal')}${tr('Book visit for client', 'ગ્રાહક માટે વિઝિટ', 'ग्राहक के लिए विज़िट')}</button><a class="btn" id="sxShare" href="${waHref(unitShareText(u))}" target="_blank" rel="noopener">${icon('send')}${tr('Send to client', 'ગ્રાહકને મોકલો', 'ग्राहक को भेजें')}</a>`;
   if (role === 'builder') acts = `<div class="sx-seg">${(['available', 'hold', 'sold'] as Status[]).map((s) => `<button class="${u.status === s ? 'on s-' + s : ''}" data-st="${s}">${STATUS_TXT[s]()}</button>`).join('')}</div><button class="btn" id="sxCon">${tr('Open in console', 'કન્સોલમાં ખોલો', 'कंसोल में खोलें')}</button>`;
-  return `<div class="sx">${kv}${holdHtml}<div class="sx-acts">${acts}<button class="btn sm" id="sxCmp">${compare.has(u.id) ? '✓ ' : '⇄ '}${tr('Compare', 'સરખામણી', 'तुलना')}</button><button class="btn sm" id="sxSheet">⎙ ${tr('Unit sheet', 'યુનિટ શીટ', 'यूनिट शीट')}</button></div></div>`;
+  return `<div class="sx">${kv}${holdHtml}${role === 'buyer' ? '' : `<div class="sx-acts">${acts}</div>`}</div>`;
+}
+/** second row of actions, below the main ones */
+export function cardActsHtml(u: Unit) {
+  return `<div class="sx"><div class="sx-acts">${getRole() === 'buyer' ? `<button class="btn" id="sxVisit">${icon('cal')}${tr('Book a site visit', 'સાઇટ વિઝિટ બુક કરો', 'साइट विज़िट बुक करें')}</button>` : ''}<button class="btn ${compare.has(u.id) ? 'on' : ''}" id="sxCmp">${icon('swap')}${tr('Compare', 'સરખામણી', 'तुलना')}</button><button class="btn" id="sxSheet">${icon('print')}${tr('Unit sheet', 'યુનિટ શીટ', 'यूनिट शीट')}</button></div></div>`;
 }
 export function bindCardSales(u: Unit) {
   const on = (id: string, f: () => void) => { const e = document.getElementById(id); if (e) e.onclick = f; };
@@ -95,8 +102,8 @@ export function bindCardSales(u: Unit) {
 // ------------------------------------------------------------------ hold (broker)
 function openHold(id: string, preset?: { name: string; phone: string; auto?: boolean }) {
   const u = UNIT_BY_ID.get(id)!;
-  api.openModal(`<div class="eyebrow">${tr('Hold for your client', 'તમારા ગ્રાહક માટે હોલ્ડ', 'अपने ग्राहक के लिए होल्ड')}</div><h2>${u.id} · ${lakhTxt(sales.price(id))}</h2>
-    <p class="muted" style="margin:6px 0 14px">${tr('Floor', 'માળ', 'मंज़िल')} ${u.floor} · Type ${u.type} · ${L(TAG3[u.tag])}</p>
+  api.openModal(`<div class="eyebrow">${tr('Hold for your client', 'તમારા ગ્રાહક માટે હોલ્ડ', 'अपने ग्राहक के लिए होल्ड')}</div><h2>${u.id}, ${lakhTxt(sales.price(id))}</h2>
+    <p class="muted" style="margin:0 0 14px">${tr('Floor', 'માળ', 'मंज़िल')} ${u.floor}, ${typ(u.type)}, ${L(TAG3[u.tag])}</p>
     <form id="hF" class="sx-form">
       <div class="field"><label>${tr('Client name', 'ગ્રાહકનું નામ', 'ग्राहक का नाम')}</label><input name="n" required value="${preset?.name ?? ''}"></div>
       <div class="field"><label>${tr('Client mobile', 'ગ્રાહકનો મોબાઇલ', 'ग्राहक का मोबाइल')}</label><input name="p" inputmode="tel" required value="${preset?.phone ?? ''}" pattern="[0-9+ ]{10,15}"></div>
@@ -104,17 +111,17 @@ function openHold(id: string, preset?: { name: string; phone: string; auto?: boo
         <li>${tr(`Your client is registered to you for ${LOCK_DAYS} days, with time-stamped proof.`, `તમારો ગ્રાહક ${LOCK_DAYS} દિવસ માટે તમારા નામે નોંધાશે, સમય સાથે પુરાવો.`, `आपका ग्राहक ${LOCK_DAYS} दिन के लिए आपके नाम दर्ज होगा, समय के साथ सबूत।`)}</li>
         <li>${tr('One extension of 15 minutes · max 3 active holds per partner.', '15 મિનિટનું એક એક્સ્ટેન્શન · એક પાર્ટનરના વધુમાં વધુ 3 હોલ્ડ.', '15 मिनट का एक एक्सटेंशन · एक पार्टनर के अधिकतम 3 होल्ड।')}</li></ul>
       <div id="hMsg" class="sx-msg"></div>
-      <button class="btn primary big" style="width:100%">🔒 ${tr('Hold now', 'હમણાં હોલ્ડ કરો', 'अभी होल्ड करें')}</button>
+      <button class="btn primary big" style="width:100%">${icon('lock')}${tr('Hold now', 'હમણાં હોલ્ડ કરો', 'अभी होल्ड करें')}</button>
     </form>`);
   const f = $<HTMLFormElement>('#hF')!;
   const go = () => {
     const n = (f.elements.namedItem('n') as HTMLInputElement).value.trim(), p = (f.elements.namedItem('p') as HTMLInputElement).value.trim();
     const pre = sales.registerClient(n, p, meBroker(), id, false);
-    if (pre.conflict) { $('#hMsg')!.innerHTML = `⚠️ ${tr('This client is already registered with another partner until', 'આ ગ્રાહક બીજા પાર્ટનર પાસે નોંધાયેલ છે, તારીખ સુધી', 'यह ग्राहक दूसरे पार्टनर के पास दर्ज है, तारीख तक')} ${new Date(pre.lead.lockUntil).toLocaleDateString('en-IN')}.`; return; }
+    if (pre.conflict) { $('#hMsg')!.innerHTML = `${tr('This client is already registered with another partner until', 'આ ગ્રાહક બીજા પાર્ટનર પાસે નોંધાયેલ છે, તારીખ સુધી', 'यह ग्राहक दूसरे पार्टनर के पास दर्ज है, तारीख तक')} ${new Date(pre.lead.lockUntil).toLocaleDateString(locale())}.`; return; }
     const r = sales.hold(id, meBroker(), n, p);
     if (!r.ok) { $('#hMsg')!.textContent = r.reason === 'limit' ? tr('You already have 3 active holds.', 'તમારા 3 હોલ્ડ ચાલુ છે.', 'आपके 3 होल्ड पहले से चालू हैं।') : r.reason === 'sold' ? tr('This flat is booked.', 'આ ફ્લેટ બુક છે.', 'यह फ्लैट बुक है।') : tr('Someone just held this flat.', 'કોઈએ હમણાં જ આ ફ્લેટ હોલ્ડ કર્યો.', 'किसी ने अभी यह फ्लैट होल्ड किया।'); return; }
     api.closeModal();
-    api.toast(`🔒 ${id} ${tr('held for', 'હોલ્ડ:', 'होल्ड:')} ${n} · ${HOLD_MIN} min`);
+    api.toast(`${id} ${tr('held for', 'હોલ્ડ:', 'होल्ड:')} ${n} · ${HOLD_MIN} min`);
   };
   f.onsubmit = (e) => { e.preventDefault(); go(); };
   if (preset?.auto) setTimeout(go, 1600);
@@ -126,7 +133,7 @@ function openVisit(id?: string) {
   const role = getRole();
   const choices = slotChoices();
   let slot = choices[0]?.t ?? Date.now() + T.DAY;
-  api.openModal(`<div class="eyebrow">${tr('Site visit', 'સાઇટ વિઝિટ', 'साइट विज़िट')} · Vraj Platinum</div><h2>${u ? u.id : tr('Book a visit', 'વિઝિટ બુક કરો', 'विज़िट बुक करें')}</h2>
+  api.openModal(`<h2>${tr('Book a site visit', 'સાઇટ વિઝિટ બુક કરો', 'साइट विज़िट बुक करें')}${u ? `, ${u.id}` : ''}</h2>
     <form id="vF" class="sx-form">
       <label class="sx-l">${tr('Choose a time', 'સમય પસંદ કરો', 'समय चुनें')}</label>
       <div class="slots">${choices.map((c, i) => `<button type="button" class="chip ${i === 0 ? 'on' : ''}" data-t="${c.t}">${c.label}</button>`).join('')}</div>
@@ -134,7 +141,7 @@ function openVisit(id?: string) {
       <div class="field"><label>${tr('Mobile', 'મોબાઇલ', 'मोबाइल')}</label><input name="p" inputmode="tel" required pattern="[0-9+ ]{10,15}"></div>
       ${viaBroker && role === 'buyer' ? `<p class="note">${tr('Your advisor', 'તમારા એડવાઇઝર', 'आपके एडवाइज़र')}: <b>${bname(viaBroker)}</b> (${sales.broker(viaBroker)?.firm})</p>` : ''}
       <div id="vMsg" class="sx-msg"></div>
-      <button class="btn primary big" style="width:100%">📅 ${tr('Confirm visit', 'વિઝિટ કન્ફર્મ કરો', 'विज़िट कन्फ़र्म करें')}</button>
+      <button class="btn primary big" style="width:100%">${icon('cal')}${tr('Confirm visit', 'વિઝિટ કન્ફર્મ કરો', 'विज़िट कन्फ़र्म करें')}</button>
     </form>`);
   document.querySelectorAll<HTMLElement>('#vF [data-t]').forEach((b) => (b.onclick = () => { document.querySelectorAll('#vF .chip').forEach((x) => x.classList.remove('on')); b.classList.add('on'); slot = +b.dataset.t!; }));
   $<HTMLFormElement>('#vF')!.onsubmit = (e) => {
@@ -143,11 +150,11 @@ function openVisit(id?: string) {
     const n = (f.elements.namedItem('n') as HTMLInputElement).value.trim(), p = (f.elements.namedItem('p') as HTMLInputElement).value.trim();
     const broker = role === 'broker' ? meBroker() : viaBroker ?? undefined;
     const r = sales.bookVisit(n, p, id, slot, broker);
-    const when = new Date(slot).toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
-    const msg = `Site visit confirmed · Vraj Platinum${id ? ' · flat ' + id : ''}\n${when}\nName: ${n}\nRef: ${r.visit.id}${r.lead.broker ? ' · CP-' + r.lead.broker.toUpperCase() : ''}\n📍 ${PROJECT.mapsShort}`;
-    $('#sheet')!.innerHTML = `<button class="x" id="mX2">×</button><div class="eyebrow">✅ ${tr('Visit booked', 'વિઝિટ બુક થઈ', 'विज़िट बुक हुई')}</div><h2>${when}</h2>
-      <p class="muted">${n}${id ? ` · ${id}` : ''} · Ref ${r.visit.id}</p>
-      ${r.conflict ? `<p class="note">⚠️ ${tr('This client was already registered by', 'આ ગ્રાહક પહેલેથી નોંધાયેલ છે:', 'यह ग्राहक पहले से दर्ज है:')} ${bname(r.lead.broker)}. ${tr('The visit is credited to them.', 'વિઝિટ તેમના નામે ગણાશે.', 'विज़िट उनके नाम गिनी जाएगी।')}</p>` : ''}
+    const when = new Date(slot).toLocaleString(locale(), { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+    const msg = `${tr('Site visit confirmed', 'સાઇટ વિઝિટ કન્ફર્મ', 'साइट विज़िट कन्फ़र्म')}: ${L(PROJECT_NAME)}${id ? ' ' + id : ''}\n${when}\n${n}\nRef: ${r.visit.id}${r.lead.broker ? ' · CP-' + r.lead.broker.toUpperCase() : ''}\n${PROJECT.mapsShort}`;
+    $('#sheet')!.innerHTML = `<button class="x" id="mX2" aria-label="${tr('Close', 'બંધ', 'बंद')}">${icon('x')}</button><div class="eyebrow">${tr('Visit booked', 'વિઝિટ બુક થઈ', 'विज़िट बुक हुई')}</div><h2>${when}</h2>
+      <p class="muted">${n}${id ? `, ${id}` : ''}, ${r.visit.id}</p>
+      ${r.conflict ? `<p class="note">${tr('This client was already registered by', 'આ ગ્રાહક પહેલેથી નોંધાયેલ છે:', 'यह ग्राहक पहले से दर्ज है:')} ${bname(r.lead.broker)}. ${tr('The visit is credited to them.', 'વિઝિટ તેમના નામે ગણાશે.', 'विज़िट उनके नाम गिनी जाएगी।')}</p>` : ''}
       <p class="note">${tr('The sales team sees this visit now, and the client is credited to', 'સેલ્સ ટીમ હવે આ વિઝિટ જુએ છે, અને ગ્રાહક આમના નામે છે:', 'सेल्स टीम अब यह विज़िट देख रही है, और ग्राहक इनके नाम है:')} <b>${r.lead.broker ? bname(r.lead.broker) : tr('direct', 'ડાયરેક્ટ', 'डायरेक्ट')}</b>.</p>
       <a class="btn wa wide" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(msg)}">${tr('Send confirmation on WhatsApp', 'WhatsApp પર કન્ફર્મેશન મોકલો', 'WhatsApp पर कन्फ़र्मेशन भेजें')}</a>`;
     $('#mX2')!.onclick = () => api.closeModal();
@@ -161,32 +168,38 @@ function inventoryText(slug: string) {
   const av = UNITS.filter((u) => u.status === 'available');
   const from = (f: (u: Unit) => boolean) => { const l = av.filter(f); return l.length ? lakhTxt(Math.min(...l.map((u) => sales.price(u.id)))) : '–'; };
   const b = sales.broker(slug)!;
-  return `🏢 Vraj Platinum, Sarthana · live availability today\n✅ ${av.length} flats available (2 BHK · Type A, B, C)\n🌳 Garden facing from ${from((u) => u.tag.startsWith('Garden'))}\n🛣 Road facing from ${from((u) => u.tag === 'Road facing')}\n⬆️ ${av.filter((u) => u.floor >= 10).length} on floors 10–14\n👉 See every flat in 3D with live status: ${linkFor(slug)}\n— ${b.name}, ${b.firm}`;
+  const n10 = av.filter((u) => u.floor >= 10).length, gf = from((u) => u.tag.startsWith('Garden')), rf = from((u) => u.tag === 'Road facing');
+  return tr(`Vraj Platinum, Sarthana: live availability today\n• ${av.length} flats available (2 BHK, Type A, B, C)\n• Garden facing from ${gf}\n• Road facing from ${rf}\n• ${n10} on floors 10–14\nSee every flat in 3D: ${linkFor(slug)}\n${b.name}, ${b.firm}`,
+    `વ્રજ પ્લેટિનમ, સરથાણા: આજની લાઇવ ઉપલબ્ધતા\n• ${av.length} ફ્લેટ ઉપલબ્ધ (2 BHK, ટાઇપ A, B, C)\n• ગાર્ડન ફેસિંગ ${gf}થી\n• રોડ ફેસિંગ ${rf}થી\n• 10થી 14 માળ પર ${n10} ફ્લેટ\nદરેક ફ્લેટ 3Dમાં જુઓ: ${linkFor(slug)}\n${b.name}, ${b.firm}`,
+    `व्रज प्लैटिनम, सरथाणा: आज की लाइव उपलब्धता\n• ${av.length} फ्लैट उपलब्ध (2 BHK, टाइप A, B, C)\n• गार्डन फेसिंग ${gf} से\n• रोड फेसिंग ${rf} से\n• 10 से 14 मंज़िल पर ${n10} फ्लैट\nहर फ्लैट 3D में देखें: ${linkFor(slug)}\n${b.name}, ${b.firm}`);
 }
 // WhatsApp shares are plain links (opened by the browser), so they work in sandboxed viewers too
 const logShare = (unit?: string) => sales.log({ type: 'share', unit, broker: meBroker(), who: 'broker' });
 function unitShareText(u: Unit) {
   const slug = meBroker(), b = sales.broker(slug)!;
-  return `Vraj Platinum · ${u.id} (Tower ${u.tower}, floor ${u.floor}, 2 BHK Type ${u.type}, ${u.tag.toLowerCase()})\n${lakhTxt(sales.price(u.id))} · EMI from ${inr(emiFor(sales.price(u.id)))}\nSee it in 3D: ${linkFor(slug, u)}\n— ${b.name}, ${b.firm}`;
+  const p = lakhTxt(sales.price(u.id)), e = inr(emiFor(sales.price(u.id)));
+  return tr(`Vraj Platinum ${u.id} (Tower ${u.tower}, floor ${u.floor}, 2 BHK Type ${u.type})\n${p}, EMI from ${e}\nSee it in 3D: ${linkFor(slug, u)}\n${b.name}, ${b.firm}`,
+    `વ્રજ પ્લેટિનમ ${u.id} (ટાવર ${u.tower}, માળ ${u.floor}, 2 BHK ટાઇપ ${u.type})\n${p}, EMI ${e}થી\n3Dમાં જુઓ: ${linkFor(slug, u)}\n${b.name}, ${b.firm}`,
+    `व्रज प्लैटिनम ${u.id} (टावर ${u.tower}, मंज़िल ${u.floor}, 2 BHK टाइप ${u.type})\n${p}, EMI ${e} से\n3D में देखें: ${linkFor(slug, u)}\n${b.name}, ${b.firm}`);
 }
 async function openBrokerSheet() {
   const slug = meBroker(), b = sales.broker(slug)!;
   const st = sales.brokerStats(slug);
   const holds = Object.values(sales.state.holds).filter((h) => h.broker === slug && h.until > Date.now());
   const clients = sales.state.leads.filter((l) => l.broker === slug).sort((a, c) => c.at - a.at).slice(0, 8);
-  const qr = await QRCode.toDataURL(linkFor(slug), { margin: 1, width: 180, color: { dark: '#1b1410', light: '#ffffff' } });
+  const qr = await QRCode.toDataURL(linkFor(slug), { margin: 1, width: 180, color: { dark: '#0b2340', light: '#ffffff' } });
   api.openModal(`<div class="eyebrow">${tr('Partner', 'પાર્ટનર', 'पार्टनर')} · ${b.firm}</div><h2>${b.name}</h2>
     <div class="cp-top"><img src="${qr}" alt="QR code of your link"><div>
       <label class="sx-l">${tr('Your personal link', 'તમારી પર્સનલ લિંક', 'आपकी पर्सनल लिंक')}</label>
       <div class="cp-link"><input readonly value="${linkFor(slug)}" id="cpL"><button class="btn sm" id="cpC">${tr('Copy', 'કૉપિ', 'कॉपी')}</button></div>
       <p class="note">${tr('Every buyer who opens this link is credited to you for 60 days: views, WhatsApp taps, visits and bookings.', 'આ લિંક ખોલનાર દરેક ખરીદનાર 60 દિવસ સુધી તમારા નામે ગણાશે.', 'इस लिंक को खोलने वाला हर खरीदार 60 दिन तक आपके नाम गिना जाएगा।')}</p>
-      <a class="btn primary" id="cpShare" href="${waHref(inventoryText(slug))}" target="_blank" rel="noopener">📤 ${tr("Share today's inventory", 'આજની ઇન્વેન્ટરી શેર કરો', 'आज की इन्वेंटरी शेयर करें')}</a></div></div>
-    <div class="cp-stats">${[['Link views', st.opens], ['WhatsApp', st.wa], ['Holds', st.holds], ['Clients', st.leads], ['Visits', st.visits], ['Booked', st.booked]].map(([k, v]) => `<div><b>${v}</b><small>${k}</small></div>`).join('')}<span class="muted">${tr('last 7 days', 'છેલ્લા 7 દિવસ', 'पिछले 7 दिन')}</span></div>
+      <a class="btn primary" id="cpShare" href="${waHref(inventoryText(slug))}" target="_blank" rel="noopener">${icon('send')}${tr("Share today's inventory", 'આજની ઇન્વેન્ટરી શેર કરો', 'आज की इन्वेंटरी शेयर करें')}</a></div></div>
+    <div class="cp-stats">${[[tr('Link views', 'લિંક વ્યૂ', 'लिंक व्यू'), st.opens], ['WhatsApp', st.wa], [tr('Holds', 'હોલ્ડ', 'होल्ड'), st.holds], [tr('Clients', 'ગ્રાહક', 'ग्राहक'), st.leads], [tr('Visits', 'વિઝિટ', 'विज़िट'), st.visits], [tr('Booked', 'બુક', 'बुक'), st.booked]].map(([k, v]) => `<div><b>${v}</b><small>${k}</small></div>`).join('')}<span class="muted">${tr('last 7 days', 'છેલ્લા 7 દિવસ', 'पिछले 7 दिन')}</span></div>
     <div class="cols"><div><div class="eyebrow" style="margin:14px 0 8px">${tr('My holds', 'મારા હોલ્ડ', 'मेरे होल्ड')} (${holds.length}/3)</div>
       ${holds.length ? holds.map((h) => `<div class="cp-row"><b>${h.unit}</b><span>${h.client}</span><b class="sx-t" data-until="${h.until}">${fmtLeft(h.until - Date.now())}</b><button class="btn sm" data-go="${h.unit}">${tr('Open', 'ખોલો', 'खोलें')}</button></div>`).join('') : `<p class="note">${tr('No active holds. Open a free (green) flat and tap “Hold for my client”.', 'કોઈ હોલ્ડ નથી. લીલો ફ્લેટ ખોલી “હોલ્ડ” દબાવો.', 'कोई होल्ड नहीं। हरा फ्लैट खोलकर “होल्ड” दबाइए।')}</p>`}</div>
       <div><div class="eyebrow" style="margin:14px 0 8px">${tr('My clients', 'મારા ગ્રાહકો', 'मेरे ग्राहक')}</div>
-      ${clients.map((l) => `<div class="cp-row"><b>${l.name}</b><span>${maskPhone(l.phone)}</span><span class="muted">${l.unit ?? ''}</span><span class="lock">🔐 ${Math.max(0, Math.ceil((l.lockUntil - Date.now()) / T.DAY))} d</span></div>`).join('')}</div></div>`);
-  $('#cpC')!.onclick = async () => { try { await navigator.clipboard.writeText(linkFor(slug)); api.toast('Link copied'); } catch { ($('#cpL') as HTMLInputElement).select(); } };
+      ${clients.map((l) => `<div class="cp-row"><b>${l.name}</b><span>${maskPhone(l.phone)}</span><span class="muted">${l.unit ?? ''}</span><span class="lock">${icon('lock')}${Math.max(0, Math.ceil((l.lockUntil - Date.now()) / T.DAY))} ${tr('days', 'દિવસ', 'दिन')}</span></div>`).join('')}</div></div>`);
+  $('#cpC')!.onclick = async () => { try { await navigator.clipboard.writeText(linkFor(slug)); api.toast(tr('Link copied', 'લિંક કૉપી થઈ', 'लिंक कॉपी हुआ')); } catch { ($('#cpL') as HTMLInputElement).select(); } };
   $('#cpShare')!.addEventListener('click', () => logShare());
   document.querySelectorAll<HTMLElement>('#sheet [data-go]').forEach((x) => (x.onclick = () => { api.closeModal(); api.selectUnit(x.dataset.go!); }));
 }
@@ -203,7 +216,7 @@ function renderTray() {
   let t = $('#cmpTray');
   if (!t) { t = document.createElement('button'); t.id = 'cmpTray'; t.className = 'cmp-tray panel'; document.body.appendChild(t); t.onclick = openCompare; }
   t.classList.toggle('hidden', compare.size < 1);
-  t.innerHTML = `⇄ ${tr('Compare', 'સરખામણી', 'तुलना')} <b>${[...compare].join(' · ')}</b>${compare.size < 2 ? `<small>${tr('add one more', 'એક વધુ ઉમેરો', 'एक और जोड़ें')}</small>` : ''}`;
+  t.innerHTML = `${icon('swap')}${tr('Compare', 'સરખામણી', 'तुलना')} <b>${[...compare].join(' · ')}</b>${compare.size < 2 ? `<small>${tr('add one more', 'એક વધુ ઉમેરો', 'एक और जोड़ें')}</small>` : ''}`;
 }
 function openCompare() {
   const us = [...compare].map((id) => UNIT_BY_ID.get(id)!);
@@ -212,14 +225,14 @@ function openCompare() {
     [tr('Price (sample)', 'કિંમત (નમૂનો)', 'कीमत (नमूना)'), (u) => `<b>${lakhTxt(sales.price(u.id))}</b>`],
     ['EMI', (u) => inr(emiFor(sales.price(u.id)))],
     [tr('Status', 'સ્થિતિ', 'स्थिति'), (u) => `<i class="dot ${u.status}"></i> ${STATUS_TXT[u.status]()}`],
-    [tr('Floor', 'માળ', 'मंज़िल'), (u) => `${u.floor} / 14 · ${u.heightM.toFixed(0)} m`],
-    [tr('Type', 'ટાઇપ', 'टाइप'), (u) => `2 BHK · ${PLANS[u.type].label}`],
-    [tr('Room area', 'રૂમ એરિયા', 'रूम एरिया'), (u) => `${u.roomArea} sq ft`],
-    [tr('Facing', 'ફેસિંગ', 'फेसिंग'), (u) => `${L(DIR3[u.facing])} · ${L(TAG3[u.tag])}`],
+    [tr('Floor', 'માળ', 'मंज़िल'), (u) => `${u.floor} / 14`],
+    [tr('Type', 'ટાઇપ', 'टाइप'), (u) => `2 BHK, ${typ(u.type)}`],
+    [tr('Room area', 'રૂમ એરિયા', 'रूम एरिया'), (u) => sqft(u.roomArea)],
+    [tr('Facing', 'ફેસિંગ', 'फेसिंग'), (u) => L(TAG3[u.tag])],
   ];
   const best = (f: (u: Unit) => number) => us.reduce((a, b) => (f(b) < f(a) ? b : a)).id;
   const cheap = best((u) => sales.price(u.id)), high = best((u) => -u.floor);
-  api.openModal(`<div class="eyebrow">${tr('Side by side', 'સાથે સાથે', 'साथ-साथ')}</div><h2>${tr('Compare flats', 'ફ્લેટની સરખામણી', 'फ्लैट की तुलना')}</h2>
+  api.openModal(`<h2>${tr('Compare flats', 'ફ્લેટની સરખામણી', 'फ्लैट की तुलना')}</h2>
     <div class="cmp" style="--n:${us.length}"><div></div>${us.map((u) => `<div class="cmp-h"><img src="${PLAN_IMG[u.type]}" alt=""><b>${u.id}</b>${u.id === cheap ? `<span class="tag">${tr('Lowest price', 'સૌથી ઓછી કિંમત', 'सबसे कम कीमत')}</span>` : ''}${u.id === high ? `<span class="tag">${tr('Highest floor', 'સૌથી ઊંચો માળ', 'सबसे ऊँची मंज़िल')}</span>` : ''}</div>`).join('')}
     ${rows.map(([k, f]) => `<div class="cmp-k">${k}</div>${us.map((u) => `<div>${f(u)}</div>`).join('')}`).join('')}
     <div></div>${us.map((u) => `<div><button class="btn sm" data-go="${u.id}">${tr('Show in 3D', '3Dમાં જુઓ', '3D में देखें')}</button></div>`).join('')}</div>
@@ -236,15 +249,15 @@ async function unitSheet(u: Unit) {
   const P = PLANS[u.type];
   const plan = new URL(PLAN_IMG[u.type], location.href).href, logo = new URL('./img/logo.png', location.href).href;
   const sheet = `<div class="usheet" id="uSheet">
-    <div class="us-top"><div><small>VRAJ PLATINUM · SARTHANA, SURAT</small><h1>${u.id}</h1><div>Tower ${u.tower} · Floor ${u.floor} · 2 BHK ${P.label}</div></div><img src="${logo}" alt="Vraj Platinum"></div>
-    <div class="us-grid"><img class="us-plan" src="${plan}" alt="Plan"><div>
-      <div class="us-big">${lakhTxt(p)}</div><div class="us-mut">EMI from ${inr(emiFor(p))}/month (80% loan, 8.5%, 20 yrs)</div>
-      <table><tr><td>Room area</td><td>${u.roomArea} sq ft (${u.roomAreaM2} m²)</td></tr><tr><td>Facing</td><td>${DIR3[u.facing].en} · ${u.tag}</td></tr>
-      <tr><td>Height</td><td>${u.heightM.toFixed(1)} m · floor ${u.floor} of 14</td></tr><tr><td>Status</td><td>${u.status} (live when printed)</td></tr>
-      ${P.rooms.filter((r) => r.dim).map((r) => `<tr><td>${r.name}</td><td>${r.dim}</td></tr>`).join('')}</table></div></div>
-    <div class="us-foot"><img src="${qr}" alt="QR"><div>Scan to open ${u.id} in 3D with live availability.<br>${b ? `Your advisor: <b>${b.name}</b>, ${b.firm} · ${b.phone}` : `Vraj Group sales: ${PROJECT.phoneDisplay}`}<br>
-    <b class="us-demo">Demo sheet: price from a sample list.</b> Final price, areas and specifications as per the developer's agreement.</div></div></div>`;
-  api.openModal(`${sheet}<div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap"><button class="btn primary" id="usPrint">⎙ Print / save as PDF</button><a class="btn wa" target="_blank" rel="noopener" href="${waHref(`Vraj Platinum ${u.id} · ${lakhTxt(p)} · see it in 3D: ${link}`)}">Send on WhatsApp</a></div>`);
+    <div class="us-top"><div><small>${L(PROJECT_NAME)}, ${L(PLACE)}</small><h1>${u.id}</h1><div>${tr('Tower', 'ટાવર', 'टावर')} ${u.tower}, ${tr('Floor', 'માળ', 'मंज़िल')} ${u.floor}, 2 BHK ${typ(u.type)}</div></div><img src="${logo}" alt="Vraj Platinum"></div>
+    <div class="us-grid"><img class="us-plan" src="${plan}" alt=""><div>
+      <div class="us-big">${lakhTxt(p)}</div><div class="us-mut">${tr(`EMI from ${inr(emiFor(p))} a month (80% loan, 8.5%, 20 years)`, `EMI મહિને ${inr(emiFor(p))}થી (80% લોન, 8.5%, 20 વર્ષ)`, `EMI ${inr(emiFor(p))} महीना से (80% लोन, 8.5%, 20 साल)`)}</div>
+      <table><tr><td>${tr('Room area', 'રૂમ એરિયા', 'रूम एरिया')}</td><td>${sqft(u.roomArea)}</td></tr><tr><td>${tr('Facing', 'દિશા', 'दिशा')}</td><td>${L(DIR3[u.facing])}, ${L(TAG3[u.tag])}</td></tr>
+      <tr><td>${tr('Status', 'સ્થિતિ', 'स्थिति')}</td><td>${STATUS_TXT[u.status]()}</td></tr>
+      ${P.rooms.filter((r) => r.dim).map((r) => `<tr><td>${room(r.name)}</td><td>${r.dim}</td></tr>`).join('')}</table></div></div>
+    <div class="us-foot"><img src="${qr}" alt="QR"><div>${tr(`Scan to open ${u.id} in 3D.`, `${u.id} 3Dમાં જોવા સ્કેન કરો.`, `${u.id} को 3D में देखने के लिए स्कैन करें।`)}<br>${b ? `<b>${b.name}</b>, ${b.firm}, ${b.phone}` : `Vraj Group: ${PROJECT.phoneDisplay}`}<br>
+    <b class="us-demo">${tr('Sample price.', 'કિંમત નમૂના માટે છે.', 'कीमत नमूने के लिए है।')}</b> ${tr('Final price, areas and specifications as per the developer’s agreement.', 'અંતિમ કિંમત, એરિયા અને સ્પેસિફિકેશન ડેવલપરના કરાર મુજબ.', 'अंतिम कीमत, एरिया और स्पेसिफिकेशन डेवलपर के एग्रीमेंट के अनुसार।')}</div></div></div>`;
+  api.openModal(`${sheet}<div class="rowb"><button class="btn primary" id="usPrint">${icon('print')}${tr('Print or save as PDF', 'પ્રિન્ટ અથવા PDF સેવ કરો', 'प्रिंट या PDF सेव करें')}</button><a class="btn wa" target="_blank" rel="noopener" href="${waHref(`${L(PROJECT_NAME)} ${u.id}, ${lakhTxt(p)}: ${link}`)}">${icon('wa')}${tr('Send on WhatsApp', 'WhatsApp પર મોકલો', 'WhatsApp पर भेजें')}</a></div>`);
   $('#usPrint')!.onclick = () => {
     const f = document.createElement('iframe');
     f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
@@ -254,7 +267,7 @@ async function unitSheet(u: Unit) {
     setTimeout(() => { try { f.contentWindow?.print(); } catch { /* printing blocked here */ } setTimeout(() => f.remove(), 3000); }, 500);
   };
 }
-const SHEET_CSS = `body{font-family:Manrope,Arial,sans-serif;color:#1b1712;margin:28px} .usheet { background: #fff; color: #1b1712; border-radius: 14px; padding: 22px; font-family: Manrope, Arial, sans-serif; } .usheet h1 { font-family: Georgia, serif; font-size: 40px; margin: 0; color: #1b1712; } .usheet small { letter-spacing: .14em; color: #8a7d70; font-weight: 700; font-size: 11px; } .us-top { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #b97a49; padding-bottom: 12px; } .us-top img { height: 48px; } .us-grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 22px; margin-top: 18px; } .us-plan { width: 100%; border: 1px solid #e7e0d6; border-radius: 10px; } .usheet table { width: 100%; border-collapse: collapse; font-size: 13px; } .usheet td { padding: 7px 4px; border-bottom: 1px solid #eee; } .usheet td:first-child { color: #6f665c; } .us-big { font-size: 28px; font-weight: 800; } .us-mut { color: #6f665c; margin-bottom: 10px; font-size: 13px; } .us-foot { margin-top: 18px; display: flex; gap: 16px; align-items: center; font-size: 12px; color: #6f665c; border-top: 1px solid #eee; padding-top: 12px; line-height: 1.5; } .us-foot img { width: 110px; } .us-demo { color: #8a5a2e; } `;
+const SHEET_CSS = `body{font-family:'Noto Sans Gujarati','Nirmala UI','Noto Sans Devanagari',Arial,sans-serif;color:#0b2340;margin:28px} .usheet { background: #fff; color: #0b2340; } .usheet h1 { font-size: 40px; margin: 0; } .usheet small { color: #4b5f77; font-weight: 700; font-size: 13px; } .us-top { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #0b4c87; padding-bottom: 12px; } .us-top img { height: 48px; } .us-grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 22px; margin-top: 18px; } .us-plan { width: 100%; border: 1px solid #d5dde5; border-radius: 10px; } .usheet table { width: 100%; border-collapse: collapse; font-size: 13px; } .usheet td { padding: 7px 4px; border-bottom: 1px solid #eee; } .usheet td:first-child { color: #4b5f77; } .us-big { font-size: 28px; font-weight: 800; } .us-mut { color: #4b5f77; margin-bottom: 10px; font-size: 13px; } .us-foot { margin-top: 18px; display: flex; gap: 16px; align-items: center; font-size: 12px; color: #4b5f77; border-top: 1px solid #eee; padding-top: 12px; line-height: 1.5; } .us-foot img { width: 110px; } .us-demo { color: #0b4c87; } `;
 
 // ------------------------------------------------------------------ builder: console overlay + heatmap in 3D
 let consoleCtl: { destroy(): void; show(t: string, u?: string): void } | null = null;
@@ -293,71 +306,135 @@ function setHeat(on: boolean) {
 let simOn = false;
 function renderBar() {
   let bar = $('#salesbar');
-  if (!bar) { bar = document.createElement('div'); bar.id = 'salesbar'; bar.className = 'salesbar panel'; document.body.appendChild(bar); }
+  if (!bar) { bar = document.createElement('div'); bar.id = 'salesbar'; bar.className = 'salesbar panel'; $('#top')!.insertBefore(bar, $('#top .top-right')); }
   const role = getRole();
   const myHolds = Object.values(sales.state.holds).filter((h) => h.broker === meBroker() && h.until > Date.now()).length;
   const b = sales.broker(meBroker());
   const roles: [Role, string][] = [['buyer', tr('Buyer', 'ખરીદનાર', 'खरीदार')], ['broker', tr('Broker', 'બ્રોકર', 'ब्रोकर')], ['builder', tr('Builder', 'બિલ્ડર', 'बिल्डर')]];
   let acts = '';
-  if (role === 'buyer') acts = viaBroker ? `<span class="sb-adv">${tr('Advisor', 'એડવાઇઝર', 'एडवाइज़र')}: <b>${bname(viaBroker)}</b></span>` : `<button class="sb-b" id="sbVisit">📅 ${tr('Book visit', 'વિઝિટ બુક', 'विज़िट बुक')}</button>`;
-  if (role === 'broker') acts = `<button class="sb-b" id="sbMe">👤 ${b?.name.split(' ')[0]}${myHolds ? ` <em>${myHolds}</em>` : ''}</button><a class="sb-b" id="sbInv" href="${waHref(inventoryText(meBroker()))}" target="_blank" rel="noopener">📤 ${tr('Share stock', 'સ્ટોક શેર', 'स्टॉक शेयर')}</a>`;
-  if (role === 'builder') acts = `<button class="sb-b" id="sbCon">📊 ${tr('Console', 'કન્સોલ', 'कंसोल')}</button><button class="sb-b ${heatOn ? 'on' : ''}" id="sbHeat">🔥 ${tr('Heatmap', 'હીટમેપ', 'हीटमैप')}</button><button class="sb-b ${simOn ? 'on' : ''}" id="sbSim" title="Simulate other brokers working">⚡ ${tr('Live', 'લાઇવ', 'लाइव')}</button>`;
-  bar.innerHTML = `<span class="sb-demo" title="Sample data for demonstration">DEMO</span>
-    ${EMBED ? '' : `<div class="sb-seg">${roles.map(([r, l]) => `<button data-role="${r}" class="${r === role ? 'on' : ''}">${l}</button>`).join('')}</div>`}
+  if (role === 'buyer' && viaBroker) acts = `<span class="sb-adv">${tr('Advisor', 'એડવાઇઝર', 'एडवाइज़र')}: <b>${bname(viaBroker)}</b></span>`;
+  if (role === 'broker') acts = `<button class="sb-b" id="sbMe">${icon('user')}${b?.name.split(' ')[0]}${myHolds ? ` <em>${myHolds}</em>` : ''}</button><a class="sb-b" id="sbInv" href="${waHref(inventoryText(meBroker()))}" target="_blank" rel="noopener">${icon('send')}${tr('Share stock', 'સ્ટોક શેર', 'स्टॉक शेयर')}</a>`;
+  if (role === 'builder') acts = `<button class="sb-b" id="sbCon">${icon('chart')}${tr('Console', 'કન્સોલ', 'कंसोल')}</button><button class="sb-b ${heatOn ? 'on' : ''}" id="sbHeat">${icon('fire')}${tr('Heatmap', 'હીટમેપ', 'हीटमैप')}</button><button class="sb-b ${simOn ? 'on' : ''}" id="sbSim">${icon('live')}${tr('Live', 'લાઇવ', 'लाइव')}</button>`;
+  bar.innerHTML = `${EMBED ? '' : `<div class="seg3">${roles.map(([r, l]) => `<button data-role="${r}" class="${r === role ? 'on' : ''}">${l}</button>`).join('')}</div>`}
     <div class="sb-acts">${acts}</div>
-    ${EMBED ? '' : `<button class="sb-b ghost" id="sbTour" title="Guided demo">▶ ${tr('Demo tour', 'ડેમો ટૂર', 'डेमो टूर')}</button><a class="sb-b ghost hide-m${role === 'builder' ? ' hidden' : ''}" href="./demo.html" target="_blank" rel="noopener" title="Broker phone + builder console side by side">${tr('2 phones', '2 ફોન', '2 फ़ोन')} ↗</a>`}`;
+    <span class="sb-demo">${tr('Demo data', 'ડેમો ડેટા', 'डेमो डेटा')}</span>
+    ${EMBED ? '' : `<button class="sb-b pres" id="sbTour">${icon('present')}${tr('Present', 'પ્રેઝન્ટેશન', 'प्रेज़ेंटेशन')}</button>`}`;
+  bar.classList.toggle('buyer', role === 'buyer');
   bar.querySelectorAll<HTMLElement>('[data-role]').forEach((x) => (x.onclick = () => setRole(x.dataset.role as Role)));
   const on = (id: string, f: () => void) => { const e = document.getElementById(id); if (e) e.onclick = f; };
-  on('sbVisit', () => openVisit(api.S.unit ?? undefined));
   on('sbMe', openBrokerSheet);
   document.getElementById('sbInv')?.addEventListener('click', () => logShare());
   on('sbCon', () => openConsole());
   on('sbHeat', () => setHeat(!heatOn));
-  on('sbSim', () => { simOn = !simOn; if (simOn) startSimulator(5000); else stopSimulator(); renderBar(); api.toast(simOn ? tr('Other brokers are now active (simulated)', 'બીજા બ્રોકર હવે સક્રિય (સિમ્યુલેશન)', 'दूसरे ब्रोकर अब सक्रिय (सिमुलेशन)') : 'Off'); });
+  on('sbSim', () => { simOn = !simOn; if (simOn) startSimulator(5000); else stopSimulator(); renderBar(); api.toast(simOn ? tr('Other brokers are now active (simulated)', 'બીજા બ્રોકર હવે સક્રિય (સિમ્યુલેશન)', 'दूसरे ब्रोकर अब सक्रिय (सिमुलेशन)') : tr('Simulation off', 'સિમ્યુલેશન બંધ', 'सिमुलेशन बंद')); });
   on('sbTour', () => startTour());
   document.body.dataset.role = role;
 }
 
-// ------------------------------------------------------------------ guided demo for builder meetings
-let step = -1;
+/** entries for the More sheet (the only way in on phones, where the role bar is hidden) */
+export function demoItems(): [string, string, () => void][] {
+  return [
+    ['present', tr('Start the presentation', 'પ્રેઝન્ટેશન શરૂ કરો', 'प्रेज़ेंटेशन शुरू करें'), () => startTour()],
+    ['send', tr('Broker view', 'બ્રોકર વ્યૂ', 'ब्रोकर व्यू'), () => { setRole('broker'); openBrokerSheet(); }],
+    ['chart', tr('Builder console', 'બિલ્ડર કન્સોલ', 'बिल्डर कंसोल'), () => { setRole('builder'); openConsole(); }],
+    ['two', tr('Broker phone and console, side by side', 'બ્રોકર ફોન અને કન્સોલ સાથે', 'ब्रोकर फ़ोन और कंसोल साथ-साथ'), () => window.open('./demo.html', '_blank', 'noopener')],
+  ];
+}
+
+// ------------------------------------------------------------------ presentation for builder meetings
+// Full screen, one caption at a time, driven by a clicker or the arrow keys (→ / PageDown next, ← / PageUp back, Esc exit).
+let step = -1, holdUnit = '';
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-function freeOn(tw: string, f: number) { return unitsOf(tw, f).find((u) => u.status === 'available' && !sales.activeHold(u.id)) ?? UNITS.find((u) => u.status === 'available' && u.floor >= 8)!; }
-const STEPS: { t: () => string; d: () => string; run: () => void | Promise<void> }[] = [
-  { t: () => tr('PinYourSite Sales OS', 'PinYourSite સેલ્સ OS', 'PinYourSite सेल्स OS'), d: () => tr('One live link for buyers, brokers and the builder, shown on Vraj Platinum with sample data. Tap Next.', 'ખરીદનાર, બ્રોકર અને બિલ્ડર માટે એક જ લાઇવ લિંક. Vraj Platinum પર નમૂના ડેટા સાથે. Next દબાવો.', 'खरीदार, ब्रोकर और बिल्डर के लिए एक ही लाइव लिंक। Vraj Platinum पर नमूना डेटा के साथ। Next दबाइए।'),
-    run: () => { closeConsole(); setHeat(false); AI.toggle(false); setRole('buyer'); api.closeModal(); api.goCampus(); } },
-  { t: () => tr('Every broker gets a personal link', 'દરેક બ્રોકરને પોતાની લિંક', 'हर ब्रोकर को अपनी लिंक'), d: () => tr('Ramesh shares his link and QR. Every view, WhatsApp tap and visit from it is stamped with his name and the time.', 'રમેશ પોતાની લિંક અને QR શેર કરે છે. દરેક વ્યૂ, WhatsApp અને વિઝિટ પર તેમનું નામ અને સમય લાગે છે.', 'रमेश अपनी लिंक और QR शेयर करते हैं। हर व्यू, WhatsApp और विज़िट पर उनका नाम और समय लगता है।'),
-    run: () => { setRole('broker'); openBrokerSheet(); } },
-  { t: () => tr('Live inventory, no more PDF lists', 'લાઇવ ઇન્વેન્ટરી, PDF લિસ્ટ નહીં', 'लाइव इन्वेंटरी, PDF लिस्ट नहीं'), d: () => tr('Green is free, orange is on hold, red is booked. Each floor shows how many are free and the starting price. Every broker sees the same live colours.', 'લીલો = ખાલી, નારંગી = હોલ્ડ, લાલ = બુક. દરેક માળ પર કેટલા ખાલી અને શરૂઆતની કિંમત.', 'हरा = खाली, नारंगी = होल्ड, लाल = बुक। हर मंज़िल पर कितने खाली और शुरुआती कीमत।'),
-    run: () => { api.closeModal(); api.selectTower('D', 9); } },
-  { t: () => tr('Hold a flat for a client', 'ગ્રાહક માટે ફ્લેટ હોલ્ડ', 'ग्राहक के लिए फ्लैट होल्ड'), d: () => tr(`Ramesh taps Hold. The flat turns orange on every phone with a ${HOLD_MIN}-minute timer and frees itself. His client is locked to him for ${LOCK_DAYS} days.`, `રમેશ હોલ્ડ દબાવે છે. ફ્લેટ ${HOLD_MIN} મિનિટ માટે દરેક ફોન પર નારંગી થાય છે. ગ્રાહક ${LOCK_DAYS} દિવસ તેમના નામે.`, `रमेश होल्ड दबाते हैं। फ्लैट ${HOLD_MIN} मिनट के लिए हर फ़ोन पर नारंगी हो जाता है। ग्राहक ${LOCK_DAYS} दिन उनके नाम।`),
-    run: async () => { const u = freeOn('D', 9); api.selectUnit(u.id); await wait(1300); if (step === 3) openHold(u.id, { name: 'Hiren Kakadiya', phone: '+91 98250 12345', auto: true }); } },
-  { t: () => tr('The builder sees it the same second', 'બિલ્ડર તે જ સેકન્ડે જુએ છે', 'बिल्डर उसी सेकंड देखता है'), d: () => tr('The console shows the hold, the broker, the client and the live timer, plus every buyer view and WhatsApp tap.', 'કન્સોલમાં હોલ્ડ, બ્રોકર, ગ્રાહક અને લાઇવ ટાઇમર દેખાય છે.', 'कंसोल में होल्ड, ब्रोकर, ग्राहक और लाइव टाइमर दिखता है।'),
-    run: () => { api.closeModal(); setRole('builder'); openConsole('activity'); } },
-  { t: () => tr('Proof of who brought the client', 'ગ્રાહક કોણ લાવ્યું તેનો પુરાવો', 'ग्राहक कौन लाया इसका सबूत'), d: () => tr('Each client is registered to one broker with a time stamp and a lock period. Commission disputes end here.', 'દરેક ગ્રાહક એક બ્રોકરના નામે સમય સાથે નોંધાય છે. કમિશનના ઝઘડા અહીં પૂરા.', 'हर ग्राहक एक ब्रोकर के नाम समय के साथ दर्ज होता है। कमीशन के झगड़े यहीं खत्म।'),
-    run: () => { if (consoleCtl) consoleCtl.show('leads'); else openConsole('leads'); } },
-  { t: () => tr('AI salesperson in Gujarati', 'ગુજરાતીમાં AI સેલ્સપર્સન', 'गुजराती में AI सेल्सपर्सन'), d: () => tr('A buyer asks at 11 pm in Gujarati. It answers only from project data, shows the flat in 3D and books the visit.', 'ખરીદનાર રાત્રે 11 વાગ્યે ગુજરાતીમાં પૂછે છે. જવાબ ફક્ત પ્રોજેક્ટ ડેટામાંથી, ફ્લેટ 3Dમાં અને વિઝિટ બુક.', 'खरीदार रात 11 बजे गुजराती में पूछता है। जवाब सिर्फ़ प्रोजेक्ट डेटा से, फ्लैट 3D में और विज़िट बुक।'),
-    run: async () => { closeConsole(); setRole('buyer'); AI.toggle(true); await wait(500); AI.ask('ગાર્ડન ફેસિંગ, 9 માળ ઉપર, 36 લાખ સુધી'); } },
-  { t: () => tr('Demand heatmap', 'ડિમાન્ડ હીટમેપ', 'डिमांड हीटमैप'), d: () => tr('See which flats buyers look at most. Raise prices on hot flats, push offers on cold ones. No builder in Surat has this data today.', 'ખરીદનાર કયા ફ્લેટ વધુ જુએ છે તે જુઓ. હોટ ફ્લેટની કિંમત વધારો, ઠંડા પર ઓફર.', 'खरीदार कौन से फ्लैट ज़्यादा देखते हैं, देखिए। हॉट फ्लैट की कीमत बढ़ाइए, ठंडे पर ऑफ़र।'),
-    run: () => { AI.toggle(false); setRole('builder'); setHeat(true); api.goCampus(); } },
-  { t: () => tr('That is the system', 'આ છે સિસ્ટમ', 'यही है सिस्टम'), d: () => tr('Next: open the two-phone demo. Hold a flat on the broker phone and watch the builder console change live.', 'હવે બે-ફોન ડેમો ખોલો: બ્રોકર ફોન પર હોલ્ડ કરો અને બિલ્ડર કન્સોલ લાઇવ બદલાય તે જુઓ.', 'अब दो-फ़ोन डेमो खोलिए: ब्रोकर फ़ोन पर होल्ड कीजिए और बिल्डर कंसोल लाइव बदलते देखिए।'),
-    run: () => { setHeat(false); setRole('buyer'); } },
+const freeOn = (tw: string, f: number) => unitsOf(tw, f).find((u) => u.status === 'available' && !sales.activeHold(u.id)) ?? UNITS.find((u) => u.status === 'available' && u.floor >= 8 && !sales.activeHold(u.id))!;
+/** back to a clean 3D view, whatever the last scene left open */
+function clear() { api.stage.stopDrone(); closeConsole(); if (heatOn) setHeat(false); AI.toggle(false); api.closeModal(); api.stage.leave(); $('#finale')?.remove(); }
+const is = (n: number) => step === n;
+interface Scene { t: () => string; d: () => string; run: (n: number) => void | Promise<void> }
+const STEPS: Scene[] = [
+  { t: () => tr('Every project deserves to be seen before it is built', 'પ્રોજેક્ટ બને તે પહેલાં જ, આખો જુઓ', 'प्रोजेक्ट बनने से पहले ही, पूरा देखिए'), d: () => tr('Vraj Platinum, Sarthana: 6 towers and 336 homes in one link.', 'વ્રજ પ્લેટિનમ, સરથાણા: 6 ટાવર અને 336 ઘર, એક જ લિંકમાં.', 'व्रज प्लैटिनम, सरथाणा: 6 टावर और 336 घर, एक ही लिंक में।'),
+    run: async () => { clear(); setRole('buyer'); api.stage.light(false); api.goCampus(); await api.stage.opening(); } },
+  { t: () => tr('Fly through the project', 'ડ્રોનની જેમ પ્રોજેક્ટમાં ફરો', 'ड्रोन की तरह प्रोजेक्ट में घूमिए'), d: () => tr('The road, the gate, the garden and the real neighbourhood.', 'રોડ, ગેટ, ગાર્ડન અને આસપાસનો સાચો વિસ્તાર.', 'रोड, गेट, गार्डन और आस-पास का असली इलाक़ा।'),
+    run: () => { clear(); api.stage.drone(); } },
+  { t: () => tr('Pick a tower, a floor, a flat', 'ટાવર, માળ અને ફ્લેટ પસંદ કરો', 'टावर, मंज़िल और फ्लैट चुनिए'), d: () => tr('Green is free, orange is on hold, red is sold. Every buyer sees the same live stock.', 'લીલો ખાલી, નારંગી હોલ્ડ, લાલ વેચાયેલ. દરેકને એક જ લાઇવ સ્ટોક દેખાય.', 'हरा खाली, नारंगी होल्ड, लाल बिक चुका। सबको एक ही लाइव स्टॉक दिखता है।'),
+    run: () => { clear(); api.selectTower('A', 9); } },
+  { t: () => tr('Walk inside the flat', 'ફ્લેટની અંદર ફરો', 'फ्लैट के अंदर घूमिए'), d: () => tr('The sample flat, room by room, on any phone.', 'સેમ્પલ ફ્લેટ, રૂમ પછી રૂમ, કોઈપણ ફોન પર.', 'सैंपल फ्लैट, एक-एक कमरा, किसी भी फ़ोन पर।'),
+    run: async () => { clear(); await api.stage.walk('door'); } },
+  { t: () => tr('See the view from the 14th floor', '14મા માળેથી નજારો જુઓ', '14वीं मंज़िल से नज़ारा देखिए'), d: () => tr('Buyers step onto the balcony before they visit the site.', 'ગ્રાહક સાઇટ પર આવે તે પહેલાં બાલ્કનીમાં ઊભા રહી શકે.', 'ग्राहक साइट पर आने से पहले बालकनी में खड़ा हो सकता है।'),
+    run: async (n) => { clear(); if (is(n)) await api.stage.walk('balcony'); } },
+  { t: () => tr('Price and EMI in seconds', 'કિંમત અને EMI તરત', 'कीमत और EMI तुरंत'), d: () => tr('Stamp duty, registration and GST for Gujarat are already counted. Prices here are samples.', 'ગુજરાતની સ્ટેમ્પ ડ્યુટી, રજીસ્ટ્રેશન અને GST સાથે. અહીં કિંમત નમૂના માટે છે.', 'गुजरात की स्टाम्प ड्यूटी, रजिस्ट्रेशन और GST के साथ। यहाँ कीमत नमूने के लिए है।'),
+    run: async (n) => { clear(); const u = freeOn('A', 9); api.selectUnit(u.id); await wait(1500); if (is(n)) api.stage.cost(u.id); } },
+  { t: () => tr('Every broker gets a personal link', 'દરેક બ્રોકરને પોતાની લિંક', 'हर ब्रोकर को अपनी लिंक'), d: () => tr('Each view, WhatsApp tap and visit from the link carries the broker’s name and the time.', 'લિંકના દરેક વ્યૂ, WhatsApp અને વિઝિટ પર બ્રોકરનું નામ અને સમય નોંધાય છે.', 'लिंक के हर व्यू, WhatsApp और विज़िट पर ब्रोकर का नाम और समय दर्ज होता है।'),
+    run: () => { clear(); setRole('broker'); openBrokerSheet(); } },
+  { t: () => tr('Hold a flat for a client', 'ગ્રાહક માટે ફ્લેટ હોલ્ડ કરો', 'ग्राहक के लिए फ्लैट होल्ड कीजिए'), d: () => tr(`The flat turns orange on every phone for ${HOLD_MIN} minutes, then frees itself.`, `ફ્લેટ ${HOLD_MIN} મિનિટ માટે દરેક ફોન પર નારંગી થાય, પછી આપોઆપ છૂટે.`, `फ्लैट ${HOLD_MIN} मिनट के लिए हर फ़ोन पर नारंगी होता है, फिर अपने आप खुल जाता है।`),
+    run: async (n) => { clear(); setRole('broker'); if (holdUnit) sales.release(holdUnit, 'builder'); const u = freeOn('D', 9); holdUnit = u.id; api.selectUnit(u.id); await wait(1600); if (is(n)) openHold(u.id, { name: 'Hiren Kakadiya', phone: '+91 98250 12345', auto: true }); } },
+  { t: () => tr('The builder sees it the same second', 'બિલ્ડર એ જ સેકન્ડે જુએ છે', 'बिल्डर उसी सेकंड देखता है'), d: () => tr('All 336 flats, every hold with its timer, every enquiry.', 'બધા 336 ફ્લેટ, દરેક હોલ્ડ ટાઇમર સાથે, દરેક પૂછપરછ.', 'सभी 336 फ्लैट, हर होल्ड टाइमर के साथ, हर पूछताछ।'),
+    run: () => { clear(); setRole('builder'); openConsole('inventory', holdUnit || undefined); } },
+  { t: () => tr('Proof of who brought the client', 'ગ્રાહક કોણ લાવ્યું તેનો પુરાવો', 'ग्राहक कौन लाया, इसका सबूत'), d: () => tr(`Each client is registered to one broker for ${LOCK_DAYS} days, with a time stamp.`, `દરેક ગ્રાહક સમય સાથે એક બ્રોકરના નામે ${LOCK_DAYS} દિવસ નોંધાય છે.`, `हर ग्राहक समय के साथ एक ब्रोकर के नाम ${LOCK_DAYS} दिन दर्ज रहता है।`),
+    run: () => { clear(); setRole('builder'); openConsole('leads'); } },
+  { t: () => tr('A sales assistant that speaks Gujarati', 'ગુજરાતી બોલતો સેલ્સ આસિસ્ટન્ટ', 'गुजराती बोलने वाला सेल्स असिस्टेंट'), d: () => tr('Buyers ask in their own words. It answers only from project data and shows the flat in 3D.', 'ગ્રાહક પોતાની ભાષામાં પૂછે. જવાબ ફક્ત પ્રોજેક્ટના ડેટામાંથી, ફ્લેટ 3Dમાં.', 'ग्राहक अपनी भाषा में पूछे। जवाब सिर्फ़ प्रोजेक्ट के डेटा से, फ्लैट 3D में।'),
+    run: async (n) => { clear(); setRole('buyer'); AI.toggle(true); await wait(700); if (is(n)) AI.ask('ગાર્ડન ફેસિંગ, 9 માળ ઉપર, 36 લાખ સુધી'); } },
+  { t: () => tr('See which flats people want', 'કયા ફ્લેટમાં રસ છે તે જુઓ', 'किन फ्लैटों में रुचि है, देखिए'), d: () => tr('Red is the most viewed. Price the hot flats, push the cold ones.', 'લાલ એટલે સૌથી વધુ જોવાયેલ. એ મુજબ કિંમત અને ઓફર નક્કી કરો.', 'लाल यानी सबसे ज़्यादा देखा गया। उसी हिसाब से कीमत और ऑफ़र तय कीजिए।'),
+    run: () => { clear(); setRole('builder'); setHeat(true); api.goCampus(); } },
+  { t: () => tr('Your project, in one link', 'તમારો પ્રોજેક્ટ, એક લિંકમાં', 'आपका प्रोजेक्ट, एक लिंक में'), d: () => tr('Scan and try it on your phone.', 'સ્કેન કરો અને તમારા ફોન પર જુઓ.', 'स्कैन कीजिए और अपने फ़ोन पर देखिए।'),
+    run: async (n) => { clear(); setRole('buyer'); api.stage.light(true); api.goCampus(); await finale(n); api.stage.frame(); } },
 ];
-function startTour() { step = -1; nextStep(1); }
-function nextStep(d: number) {
-  step = Math.max(0, Math.min(STEPS.length - 1, step + d));
+async function finale(n: number) {
+  const url = location.origin + location.pathname.replace(/index\.html$/, '');
+  const qr = await QRCode.toDataURL(url, { margin: 1, width: 560, color: { dark: '#0b2340', light: '#ffffff' } });
+  if (!is(n)) return;
+  $('#finale')?.remove();
+  const f = document.createElement('div');
+  f.id = 'finale';
+  f.innerHTML = `<img src="${qr}" alt="QR"><div><b>PinYourSite</b><span>Kapadiya &amp; Sons</span><span>kapadiya.tech</span></div>`;
+  document.body.appendChild(f);
+}
+const onKey = (e: KeyboardEvent) => {
+  if (step < 0) return;
+  const k = e.key, typing = (e.target as HTMLElement)?.closest?.('input,textarea,select');
+  if (typing && !['PageDown', 'PageUp', 'Escape'].includes(k)) return;      // a clicker always works, even with the cursor in a field
+  if (k === 'ArrowRight' || k === 'PageDown' || k === ' ') nextStep(1);
+  else if (k === 'ArrowLeft' || k === 'PageUp') nextStep(-1);
+  else if (k === 'Escape') stopPresenting();
+  else return;
+  e.preventDefault(); e.stopImmediatePropagation();
+};
+addEventListener('keydown', onKey, true);
+export function startTour() {
+  step = -1;
+  document.body.classList.add('presenting');
+  document.documentElement.requestFullscreen?.().catch(() => { /* not allowed here */ });
+  nextStep(1);
+}
+function stopPresenting() {
+  step = -1;
+  $('#tourCard')?.remove();
+  document.body.classList.remove('presenting', 'nopanel');
+  api.stage.light(false);
+  clear();
+  if (holdUnit) { sales.release(holdUnit, 'builder'); holdUnit = ''; }
+  setRole('buyer');
+  api.goCampus();
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => { /* already out */ });
+}
+function renderStep() {
   let c = $('#tourCard');
-  if (!c) { c = document.createElement('div'); c.id = 'tourCard'; c.className = 'tour-card panel'; document.body.appendChild(c); }
-  const s = STEPS[step];
-  const last = step === STEPS.length - 1;
-  c.innerHTML = `<div class="tc-n">${step + 1} / ${STEPS.length}</div><b>${s.t()}</b><p>${s.d()}</p>
-    <div class="tc-b"><button class="btn sm ghost" id="tcX">${tr('Exit', 'બહાર', 'बाहर')}</button>${step ? `<button class="btn sm" id="tcB">‹ ${tr('Back', 'પાછળ', 'पीछे')}</button>` : ''}
-    ${last ? `<a class="btn sm primary" href="./demo.html" target="_blank" rel="noopener">${tr('Open two-phone demo', 'બે-ફોન ડેમો ખોલો', 'दो-फ़ोन डेमो खोलें')} ↗</a>` : `<button class="btn sm primary" id="tcN">${tr('Next', 'આગળ', 'आगे')} ›</button>`}</div>
+  if (!c) { c = document.createElement('div'); c.id = 'tourCard'; c.className = 'tour-card'; document.body.appendChild(c); }
+  const s = STEPS[step], last = step === STEPS.length - 1;
+  c.innerHTML = `<div class="tc-t"><b>${s.t()}</b><p>${s.d()}</p></div>
+    <div class="tc-b"><button class="fab" id="tcX" aria-label="${tr('Exit', 'બહાર', 'बाहर')}">${icon('x')}</button><span>${step + 1} / ${STEPS.length}</span>
+      <button class="fab" id="tcB" aria-label="${tr('Back', 'પાછળ', 'पीछे')}" ${step ? '' : 'disabled'}>${icon('back')}</button><button class="fab next" id="tcN" aria-label="${tr('Next', 'આગળ', 'आगे')}" ${last ? 'disabled' : ''}>${icon('go')}</button></div>
     <div class="tc-p"><i style="width:${((step + 1) / STEPS.length) * 100}%"></i></div>`;
-  c.classList.remove('hidden');
-  $('#tcX')!.onclick = () => { c!.classList.add('hidden'); step = -1; };
-  const b = $('#tcB'); if (b) b.onclick = () => nextStep(-1);
-  const n = $('#tcN'); if (n) n.onclick = () => nextStep(1);
-  void s.run();
+  $('#tcX')!.onclick = stopPresenting;
+  $('#tcB')!.onclick = () => nextStep(-1);
+  $('#tcN')!.onclick = () => nextStep(1);
+}
+function nextStep(d: number) {
+  const n = Math.max(0, Math.min(STEPS.length - 1, step + d));
+  if (n === step) return;
+  step = n;
+  document.body.classList.toggle('nopanel', n === 0 || n >= 11);      // whole-project scenes: nothing beside the towers
+  renderStep();
+  void Promise.resolve(STEPS[n].run(n)).catch(() => undefined);
 }
 
 // ------------------------------------------------------------------ boot
@@ -366,6 +443,7 @@ export function initSales(a: SalesApi) {
   AI.mountAssistant({ show: (id) => api.selectUnit(id), toast: (m) => api.toast(m) });
   renderBar();
   renderTray();
+  onLang(() => { renderBar(); renderTray(); AI.relabel(); if (heatOn) setHeat(true); if (step >= 0) renderStep(); });
   onRole(() => { renderBar(); api.rerender(); if (getRole() !== 'builder' && heatOn) setHeat(false); });
   const statusy = /hold|release|status|extend|expire|reset|price|visit|register|stage|checkin|checkout/;
   let pend = 0;
@@ -373,7 +451,7 @@ export function initSales(a: SalesApi) {
     if (why === 'tick') { document.querySelectorAll<HTMLElement>('[data-until]').forEach((el) => (el.textContent = fmtLeft(+el.dataset.until! - Date.now()))); return; }
     if (why.startsWith('remote:hold') && getRole() !== 'builder') {
       const h = Object.values(sales.state.holds).sort((x, y) => y.at - x.at)[0];
-      if (h && Date.now() - h.at < 5000) api.toast(`🔒 ${h.unit} ${tr('just went on hold', 'હમણાં હોલ્ડ થયો', 'अभी होल्ड हुआ')}`);
+      if (h && Date.now() - h.at < 5000) api.toast(`${h.unit} ${tr('just went on hold', 'હમણાં હોલ્ડ થયો', 'अभी होल्ड हुआ')}`);
     }
     if (why.startsWith('remote:status') && getRole() !== 'builder') api.toast(tr('Inventory updated by the builder', 'બિલ્ડરે ઇન્વેન્ટરી અપડેટ કરી', 'बिल्डर ने इन्वेंटरी अपडेट की'));
     if (!statusy.test(why)) return;
@@ -384,6 +462,6 @@ export function initSales(a: SalesApi) {
   // deep links for pitches: #/console, ?tour=1, ?heat=1
   const qs = new URLSearchParams(location.search);
   if (location.hash.startsWith('#/console')) { setRole('builder'); openConsole(); }
-  if (qs.has('tour')) setTimeout(startTour, 4500);
+  if (qs.has('tour')) setTimeout(startTour, 2500);
   (window as unknown as { pys: unknown }).pys = { sales, setRole, openConsole, setHeat, startTour, AI };
 }

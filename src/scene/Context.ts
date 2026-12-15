@@ -37,7 +37,7 @@ export class Context {
     const rp: number[] = [], rc: number[] = [];
     const props: { m: THREE.Matrix4; c: THREE.Color }[] = [];
     const col = new THREE.Color();
-    const SOLAR = new THREE.Color('#2f3d52'), ROOM = new THREE.Color('#ece8e0'), TANK = new THREE.Color('#d9d4ca');
+    const SOLAR = new THREE.Color('#2f3d52'), ROOM = new THREE.Color('#cfccc6'), TANK = new THREE.Color('#d9d4ca');
     const q = new THREE.Quaternion(), e = new THREE.Euler();
     let bi = 0;
 
@@ -52,8 +52,8 @@ export class Context {
       const sgn = A > 0 ? 1 : -1;
       // warm off-white with gentle per-building variation; sheds a cooler light grey
       if (kind === 1) col.setRGB(0.86, 0.87, 0.87, THREE.SRGBColorSpace);
-      else if (hex) col.set(hex);   // real landmark colour (scripts/add_landmarks.py)
-      else col.setHSL(0.09 + (seed - 0.5) * 0.04, 0.2 + seed * 0.16, 0.8 + (hash(bi + 7) - 0.5) * 0.08, THREE.SRGBColorSpace); // Surat cream/beige plaster
+      else if (hex) { col.set(hex); const k = (col.r + col.g + col.b) / 3; col.lerp(new THREE.Color(k, k, k), 0.35).multiplyScalar(0.82); }   // real landmark colour (scripts/add_landmarks.py)
+      else col.setHSL(0.09 + (seed - 0.5) * 0.05, 0.07 + seed * 0.07, 0.62 + (hash(bi + 7) - 0.5) * 0.09, THREE.SRGBColorSpace); // quiet plaster greys: the neighbourhood stays a step behind the project
       const top = h + (kind === 1 ? 0.4 : PARAPET);
 
       let u = Math.floor(seed * 5) * 1.7;

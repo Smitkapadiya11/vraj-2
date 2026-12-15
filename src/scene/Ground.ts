@@ -37,7 +37,7 @@ export class Ground {
   private sat?: THREE.Group;
   private loader = new THREE.TextureLoader();
 
-  constructor(private anisotropy: number, private mobile: boolean) {
+  constructor(private anisotropy: number, private mobile: boolean, private onReady?: () => void) {
     this.loader.setCrossOrigin('anonymous');
     const base = new THREE.Mesh(
       new THREE.CircleGeometry(9000, 64).rotateX(-Math.PI / 2),
@@ -52,6 +52,24 @@ export class Ground {
 
   private tile(url: string, size: number, y: number, shadows: boolean) {
     const mat = new THREE.MeshStandardMaterial({ color: HAZE, roughness: 1, metalness: 0 });
+    // the neighbourhood is the stage, not the star: calm its colours so the towers carry the picture,
+    // and break up the flat map fills with a little ground texture
+    mat.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vG;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvG = position.xz;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+        varying vec2 vG;
+        float gh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float gn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(gh(i), gh(i + vec2(1, 0)), f.x), mix(gh(i + vec2(0, 1)), gh(i + vec2(1, 1)), f.x), f.y); }`)
+        .replace('#include <map_fragment>', `#include <map_fragment>
+        float near = 1.0 - smoothstep(80.0, 500.0, length(vViewPosition));
+        float mott = 0.5 * gn(vG * 0.045) + 0.3 * gn(vG * 0.21) + 0.2 * mix(0.5, gn(vG * 1.3), near);
+        vec3 g0 = diffuseColor.rgb;
+        float lum = dot(g0, vec3(0.3, 0.59, 0.11));
+        float road = 1.0 - smoothstep(0.015, 0.05, abs(g0.r - g0.g) + abs(g0.g - g0.b));
+        g0 = mix(g0, vec3(lum) * vec3(1.06, 1.0, 0.9), 0.34);
+        diffuseColor.rgb = g0 * mix(0.74 + 0.52 * mott, 1.0, road);`);
+    };
+    mat.customProgramCacheKey = () => 'vp-ground';
     const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size).rotateX(-Math.PI / 2), mat);
     m.position.y = y;
     m.receiveShadow = shadows;
@@ -60,7 +78,7 @@ export class Ground {
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = this.anisotropy;
       mat.map = tex; mat.color.set(0xffffff); mat.needsUpdate = true;
-      this.loaded++;
+      this.loaded++; this.onReady?.();
     }, undefined, () => { this.failed++; });
   }
 

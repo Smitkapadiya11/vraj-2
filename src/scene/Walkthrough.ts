@@ -3,6 +3,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { World } from './World';
 import { IS_MOBILE } from './World';
+import { icon } from '../ui/icons';
+import { viewBit, room as roomName } from '../data/i18nContent';
 
 /**
  * First-person walkthrough of the furnished sample flat (type A) — the main "walk inside" experience.
@@ -444,6 +446,13 @@ export class Walkthrough {
     this.bindInput();
   }
 
+  /** undo enterImmersive(): also needed when only the photo walkthrough was open */
+  leaveImmersive() {
+    if (!IS_MOBILE) return;
+    try { (screen.orientation as ScreenOrientation & { unlock?: () => void })?.unlock?.(); } catch { /* not supported */ }
+    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+  }
+
   close() {
     this.exitReal();
     const wasActive = this.active;
@@ -460,16 +469,12 @@ export class Walkthrough {
     this.ui?.remove(); this.ui = undefined; this.mini = undefined;
     document.body.classList.remove('walking');
     this.setForced(false);
-    if (wasActive && IS_MOBILE) {
-      try { (screen.orientation as ScreenOrientation & { unlock?: () => void })?.unlock?.(); } catch { /* not supported */ }
-      if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
-    }
+    if (wasActive) this.leaveImmersive();
     this.locked = false;
     this.world.overrideScene = undefined;
     this.world.overrideResize = undefined;
     this.world.controls.enabled = true;
-    this.world.renderer.setPixelRatio(Math.min(devicePixelRatio, IS_MOBILE ? 1.6 : 2));
-    this.world.resize();
+    this.world.setQuality(this.world.quality);
   }
 
   /** Size the renderer; on a phone held upright (and no orientation lock) draw a rotated landscape view. */
@@ -552,18 +557,18 @@ export class Walkthrough {
       <div class="w-top">
         <div class="w-room"><small>${H.t('title')}</small><b id="wRoom">${H.label('Living Room')}</b><span id="wDim"></span></div>
         <div class="w-btns">
-          <button class="w-btn w-realbtn" id="wPhoto" hidden>📸 <span>${H.t('photo')}</span></button>
-          <button class="w-btn" id="wBal">🌇 <span>${H.t('balcony')}</span></button>
-          <button class="w-btn" id="wRooms">☰ <span>${H.t('rooms')}</span></button>
+          <button class="w-btn w-realbtn" id="wPhoto" hidden>${icon('cam')}<span>${H.t('photo')}</span></button>
+          <button class="w-btn" id="wBal">${icon('sun')}<span>${H.t('balcony')}</span></button>
+          <button class="w-btn" id="wRooms">${icon('menu')}<span>${H.t('rooms')}</span></button>
           <a class="w-btn w-enq" id="wEnq" target="_blank" rel="noopener">${H.t('enquire')}</a>
-          <button class="w-btn w-x" id="wX" aria-label="${H.t('exit')}">✕ <span>${H.t('exit')}</span></button>
+          <button class="w-btn w-x" id="wX" aria-label="${H.t('exit')}">${icon('x')}<span>${H.t('exit')}</span></button>
         </div>
       </div>
       <canvas class="w-mini" width="300" height="180" aria-label="Floor plan — tap a room to walk there"></canvas>
       <div class="w-list" hidden></div>
       <div class="joy" aria-label="Move"><i></i></div>
       <div class="w-cross" aria-hidden="true"></div>
-      ${IS_MOBILE ? '' : `<div class="w-clickto">🖱️ ${H.t('clickLook')}</div>`}
+      ${IS_MOBILE ? '' : `<div class="w-clickto">${H.t('clickLook')}</div>`}
       <div class="walk-keys">${IS_MOBILE ? H.t('hintTouch') : H.t('hintDesk')}</div>
       <div class="w-real" aria-hidden="true">
         <img class="w-real-img" alt="" decoding="async">
@@ -594,7 +599,7 @@ export class Walkthrough {
     const H = this.hooks!, list = this.ui?.querySelector('.w-list') as HTMLElement | null;
     if (!list) return;
     const named = this.rooms.filter((r) => (r.dim || r.id === 'roadbalcony') && this.reachable(r));
-    list.innerHTML = `<button data-door>🚪 ${H.t('entrance')}</button>` + named.map((r) => `<button data-r="${r.id}"${r.id === this.room?.id ? ' class="on"' : ''}>${H.label(r.name)}</button>`).join('');
+    list.innerHTML = `<button data-door>${H.t('entrance')}</button>` + named.map((r) => `<button data-r="${r.id}"${r.id === this.room?.id ? ' class="on"' : ''}>${H.label(r.name)}</button>`).join('');
     list.querySelectorAll<HTMLElement>('[data-r]').forEach((b) => (b.onclick = () => { this.hideList(); this.goRoom(b.dataset.r!); }));
     (list.querySelector('[data-door]') as HTMLElement).onclick = () => { this.hideList(); this.place('door'); };
   }
@@ -666,15 +671,15 @@ export class Walkthrough {
     g.clearRect(0, 0, c.width, c.height);
     for (const r of this.rooms) {
       const on = r.id === this.room?.id;
-      g.fillStyle = on ? 'rgba(211,154,106,.55)' : this.reachable(r) ? 'rgba(255,255,255,.12)' : 'rgba(255,255,255,.03)';
+      g.fillStyle = on ? 'rgba(120,190,235,.6)' : this.reachable(r) ? 'rgba(255,255,255,.12)' : 'rgba(255,255,255,.03)';
       g.strokeStyle = 'rgba(255,255,255,.45)'; g.lineWidth = 1;
       const x = X(r.rect[0]), y = Y(r.rect[3]), w = X(r.rect[1]) - x, h = Y(r.rect[2]) - y;
       g.fillRect(x, y, w, h); g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
     }
     const px = X(this.pos.x), py = Y(-this.pos.z), a = -this.yaw;
-    g.fillStyle = 'rgba(255,214,160,.38)';
+    g.fillStyle = 'rgba(190,224,247,.42)';
     g.beginPath(); g.moveTo(px, py); g.arc(px, py, 28, -Math.PI / 2 + a - 0.62, -Math.PI / 2 + a + 0.62); g.closePath(); g.fill();
-    g.fillStyle = '#fff'; g.strokeStyle = '#d39a6a'; g.lineWidth = 2.5;
+    g.fillStyle = '#fff'; g.strokeStyle = '#0b4c87'; g.lineWidth = 2.5;
     g.beginPath(); g.arc(px, py, 5, 0, Math.PI * 2); g.fill(); g.stroke();
   }
   private miniClick(e: MouseEvent) {
@@ -795,7 +800,7 @@ export class Walkthrough {
     if (show) this.ui!.classList.add('w-realmode');
     const src = `${BASE}/real/${s.key}${IS_MOBILE ? '_m' : ''}.webp?v=${__BUILD__}`;
     if (!img.src.endsWith(src)) { img.classList.remove('in'); img.src = src; }
-    (this.ui!.querySelector('.w-real-cap b') as HTMLElement).textContent = this.hooks!.label(s.label ?? "");
+    (this.ui!.querySelector('.w-real-cap b') as HTMLElement).textContent = [roomName(this.rooms.find((r) => r.id === s.room)?.name ?? ''), s.label?.includes('·') ? viewBit(s.label.split('·')[1].trim()) : ''].filter(Boolean).join(', ');
     this.keys.clear(); this.joy.set(0, 0); this.vel.set(0, 0);
     const tgt = new THREE.Vector2(s.pos[0], -s.pos[1]);
     const near = tgt.distanceTo(new THREE.Vector2(this.pos.x, this.pos.z)) < 1.2 || s.room === this.room?.id;

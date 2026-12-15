@@ -37,6 +37,40 @@ export const ROOM3: Record<string, T3> = {
   'Flower Bed': { en: 'Flower Bed', gu: 'ફ્લાવર બેડ', hi: 'फ्लावर बेड' },
 };
 export const room = (n: string) => L(ROOM3[n] || n);
+/** lower-case room labels used by the photo walkthrough ("Master bedroom · wardrobe") */
+const BIT3: Record<string, T3> = {
+  'tv & entrance': { en: 'TV wall and entrance', gu: 'ટીવી દીવાલ અને પ્રવેશ', hi: 'टीवी दीवार और प्रवेश' }, 'tv wall': { en: 'TV wall', gu: 'ટીવી દીવાલ', hi: 'टीवी दीवार' },
+  'balcony side': { en: 'Balcony side', gu: 'બાલ્કની તરફ', hi: 'बालकनी की ओर' }, seating: { en: 'Seating', gu: 'બેઠક', hi: 'बैठक' }, bed: { en: 'Bed', gu: 'બેડ', hi: 'बेड' },
+  wardrobe: { en: 'Wardrobe', gu: 'વોર્ડરોબ', hi: 'वॉर्डरोब' }, 'master bedroom door': { en: 'Master bedroom door', gu: 'માસ્ટર બેડરૂમનો દરવાજો', hi: 'मास्टर बेडरूम का दरवाज़ा' },
+  '14th-floor view': { en: '14th-floor view', gu: '14મા માળનો નજારો', hi: '14वीं मंज़िल का नज़ारा' },
+};
+export const viewBit = (s: string) => L(BIT3[s.toLowerCase()] || s);
+export const PROJECT_NAME: T3 = { en: 'Vraj Platinum', gu: 'વ્રજ પ્લેટિનમ', hi: 'व्रज प्लैटिनम' };
+export const PLACE: T3 = { en: 'Sarthana, Surat', gu: 'સરથાણા, સુરત', hi: 'सरथाणा, सूरत' };
+export const ADDRESS: T3 = { en: 'Opp. Unity Party Plot, near N.C. Thakar School, Sarthana–Gadhpur Road, Surat', gu: 'યુનિટી પાર્ટી પ્લોટની સામે, એન.સી. ઠાકર સ્કૂલ પાસે, સરથાણા-ગઢપુર રોડ, સુરત', hi: 'यूनिटी पार्टी प्लॉट के सामने, एन.सी. ठाकर स्कूल के पास, सरथाणा-गढ़पुर रोड, सूरत' };
+export const CAT3: Record<string, T3> = {
+  All: { en: 'All', gu: 'બધા', hi: 'सभी' }, Exterior: { en: 'Exterior', gu: 'બહારનો દેખાવ', hi: 'बाहरी रूप' }, Amenities: { en: 'Amenities', gu: 'સુવિધાઓ', hi: 'सुविधाएँ' },
+  Lifestyle: { en: 'Lifestyle', gu: 'લાઇફસ્ટાઇલ', hi: 'लाइफ़स्टाइल' }, Plans: { en: 'Plans', gu: 'પ્લાન', hi: 'प्लान' },
+};
+export const GAL3: Record<string, T3> = {
+  'Twin towers at dusk': { en: 'Twin towers at dusk', gu: 'સાંજના સમયે ટ્વિન ટાવર', hi: 'शाम के समय ट्विन टावर' },
+  'Grand entrance on the 100 ft road': { en: 'Grand entrance on the 100 ft road', gu: '100 ફૂટ રોડ પર ભવ્ય પ્રવેશદ્વાર', hi: '100 फुट रोड पर भव्य प्रवेश द्वार' },
+  'Enter a world like no other': { en: 'Front view by day', gu: 'દિવસે આગળનો દેખાવ', hi: 'दिन में सामने का दृश्य' },
+  'Central landscaped garden': { en: 'Central landscaped garden', gu: 'સેન્ટ્રલ લેન્ડસ્કેપ ગાર્ડન', hi: 'सेंट्रल लैंडस्केप गार्डन' },
+  'A view that soothes your soul': { en: 'View from the balcony', gu: 'બાલ્કનીમાંથી નજારો', hi: 'बालकनी से नज़ारा' },
+  'Grand foyer & reception': { en: 'Foyer and reception', gu: 'ફોયર અને રિસેપ્શન', hi: 'फ़ोयर और रिसेप्शन' },
+  'Water body & fountains': { en: 'Water body and fountains', gu: 'વોટર બોડી અને ફુવારા', hi: 'वॉटर बॉडी और फ़व्वारे' },
+  'Landscaped pathways': { en: 'Landscaped pathways', gu: 'લેન્ડસ્કેપ વોકવે', hi: 'लैंडस्केप पगडंडियाँ' },
+  'Garden-side elevation': { en: 'Garden-side elevation', gu: 'ગાર્ડન બાજુનું એલિવેશન', hi: 'गार्डन की ओर का एलिवेशन' },
+  'Front elevation': { en: 'Front elevation', gu: 'ફ્રન્ટ એલિવેશન', hi: 'फ्रंट एलिवेशन' },
+  'Aerial view with rooftop solar': { en: 'Aerial view with rooftop solar', gu: 'રૂફટોપ સોલાર સાથે એરિયલ વ્યૂ', hi: 'रूफटॉप सोलर के साथ एरियल व्यू' },
+  'Campus massing model': { en: 'Campus model', gu: 'કેમ્પસ મોડેલ', hi: 'कैंपस मॉडल' }, 'Typical layout plan': { en: 'Typical layout plan', gu: 'ટિપિકલ લેઆઉટ પ્લાન', hi: 'टिपिकल लेआउट प्लान' },
+  'Type A · isometric': { en: 'Type A, isometric', gu: 'ટાઇપ A, આઇસોમેટ્રિક', hi: 'टाइप A, आइसोमेट्रिक' }, 'Type B · isometric': { en: 'Type B, isometric', gu: 'ટાઇપ B, આઇસોમેટ્રિક', hi: 'टाइप B, आइसोमेट्रिक' },
+};
+export const ROLE3: Record<string, T3> = {
+  'A project by': { en: 'Developer', gu: 'ડેવલપર', hi: 'डेवलपर' }, Architect: { en: 'Architect', gu: 'આર્કિટેક્ટ', hi: 'आर्किटेक्ट' }, Structure: { en: 'Structure', gu: 'સ્ટ્રક્ચર', hi: 'स्ट्रक्चर' },
+  '3D & walkthrough (brochure)': { en: 'Brochure renders', gu: 'બ્રોશર રેન્ડર', hi: 'ब्रोशर रेंडर' },
+};
 
 export const ABOUT: T3 = {
   en: 'Vraj Platinum is a fully residential community of six G+14 towers by Vraj Group on the 100 ft Sarthana–Gadhpur Road, Surat — 336 two-bedroom homes in three plan types, wrapped around a landscaped central garden, with ground + basement parking and rooftop solar for the common areas.',

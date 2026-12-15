@@ -21,7 +21,9 @@ GSAP for camera choreography, **Vite** build, deployed as a static site on **Ver
 | Furnished 3D interiors | Type A/B/C from the brochure plans, sample-flat palette, light baked in Cycles |
 | Cost & EMI | Gujarat stamp duty 4.9 %, registration 1 % (waived for sole woman buyer), GST 1 %/5 %/nil, EMI |
 | Homes finder, sample flat, gallery, location, specs | In the Homes tab and the More sheet |
-| EN / ગુજરાતી / हिन्दी | All UI and project content |
+| ગુજરાતી / हिन्दी / EN | Gujarati by default; every label, sheet, message and the builder console |
+| Presentation mode | `?present` waits on the title screen; → / PageDown next, ← / PageUp back, Esc exit. 13 scenes, ends on a QR code |
+| Offline | More → Save for offline use: the whole experience then runs without internet (videos and brochure excepted) |
 
 ## Before going live (developer data)
 

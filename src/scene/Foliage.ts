@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { foliage, part as leafBlob } from './Trees';
 
 /** Painted alpha-cutout foliage (palm fronds & leafy crowns) for cross-billboard trees — far more natural than solid blobs. */
 function frondTexture() {
@@ -21,21 +23,6 @@ function frondTexture() {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;
 }
-function crownTexture() {
-  const c = document.createElement('canvas'); c.width = 512; c.height = 512;
-  const g = c.getContext('2d')!;
-  for (let i = 0; i < 2600; i++) {
-    const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * 220;
-    const x = 256 + Math.cos(a) * r, y = 250 + Math.sin(a) * r * 0.85;
-    const hue = 70 + Math.random() * 40, l = 18 + Math.random() * 26 + (y < 200 ? 8 : 0);
-    g.fillStyle = `hsl(${hue} 42% ${l}%)`;
-    g.beginPath(); g.ellipse(x, y, 7 + Math.random() * 6, 3 + Math.random() * 3, Math.random() * Math.PI, 0, Math.PI * 2); g.fill();
-  }
-  g.strokeStyle = '#4a3a2a'; g.lineWidth = 9;
-  g.beginPath(); g.moveTo(256, 512); g.lineTo(256, 330); g.stroke();
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  return t;
-}
 
 export function makePalmGeometry() {
   const geos: THREE.BufferGeometry[] = [];
@@ -52,18 +39,13 @@ export function makePalmGeometry() {
   }
   return merge(geos);
 }
+/** full, rounded avenue-tree crown (shares the leafy shading of the neighbourhood trees) */
 export function makeCrownGeometry() {
-  const geos: THREE.BufferGeometry[] = [];
-  for (let i = 0; i < 3; i++) {
-    const g = new THREE.PlaneGeometry(5.2, 5.2);
-    g.translate(0, 3.6, 0);
-    g.rotateY((i / 3) * Math.PI);
-    geos.push(g);
-  }
-  return merge(geos);
+  const blob = (r: number, x: number, y: number, z: number, hex: string, det = 2) => leafBlob(new THREE.IcosahedronGeometry(r, det).scale(1, 0.86, 1).translate(x, y, z), hex);
+  return mergeGeometries([blob(1.75, 0, 3.9, 0, '#4c6e34'), blob(1.15, 1.1, 3.5, 0.5, '#57793a', 1), blob(1.1, -0.95, 3.6, -0.6, '#44652f', 1), blob(1.0, 0.1, 4.9, -0.2, '#628544', 1), blob(0.95, -0.4, 3.3, 1.1, '#527436', 1)])!;
 }
 export const palmMaterial = () => new THREE.MeshStandardMaterial({ map: frondTexture(), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.85 });
-export const crownMaterial = () => new THREE.MeshStandardMaterial({ map: crownTexture(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.9 });
+export const crownMaterial = () => foliage(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }));
 
 function merge(gs: THREE.BufferGeometry[]) {
   const pos: number[] = [], nor: number[] = [], uv: number[] = [], idx: number[] = [];
