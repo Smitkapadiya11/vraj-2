@@ -4,7 +4,6 @@ import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import gsap from 'gsap';
 import { sunPosition, istDate } from './sun';
@@ -59,7 +58,6 @@ export class World {
   controls: OrbitControls;
   composer: EffectComposer;
   bloom: UnrealBloomPass;
-  ao?: GTAOPass;
   sky = new Sky();
   sun = new THREE.DirectionalLight(0xfff1dc, 3.2);
   hemi = new THREE.HemisphereLight(0xcfe3ff, 0x8a7a64, 0.5);
@@ -138,16 +136,6 @@ export class World {
     this.composer.setPixelRatio(this.renderer.getPixelRatio());
     this.composer.setSize(innerWidth, innerHeight);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    if (!IS_MOBILE && !LITE) {
-      this.ao = new GTAOPass(this.scene, this.camera, innerWidth, innerHeight);
-      this.ao.updateGtaoMaterial({ radius: 1.4, distanceExponent: 1.4, thickness: 1.5, scale: 1.0, samples: 8 });
-      this.ao.updatePdMaterial({ samples: 6, rings: 2, radius: 6 });
-      this.ao.blendIntensity = 0.9;
-      // ambient occlusion is soft by nature: half resolution looks the same and costs a quarter
-      const full = this.ao.setSize.bind(this.ao);
-      this.ao.setSize = (w: number, h: number) => full(Math.max(2, Math.round(w / 2)), Math.max(2, Math.round(h / 2)));
-      this.composer.addPass(this.ao);
-    }
     this.bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.35, 0.5, 0.92);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
@@ -176,7 +164,9 @@ export class World {
   /** geometry or sun changed: redraw the shadow map once */
   shadows() { this.renderer.shadowMap.needsUpdate = true; this.touch(); }
   private wakeUntil = performance.now() + 4000;
-  private idleAt = 0;
+  private idleAt = 0; private owed = 0;
+  /** traffic, fountain and leaves keep moving while nobody touches the screen */
+  ambient = false;   // never in ?lite (software rendering)
   private camWas = new THREE.Matrix4();
 
   resize() {
@@ -321,9 +311,8 @@ export class World {
     requestAnimationFrame(this.loop);
     const now = performance.now(), raw = (now - this.last) / 1000;
     this.last = now;
-    if (this.paused) return;
-    const dt = Math.min(raw, 0.1);
-    this.elapsed += dt;
+    if (this.paused) { this.owed = 0; return; }
+    this.owed += raw;
     if (this.controls.enabled) this.controls.update();
     this.camera.updateMatrixWorld();
     const moved = !this.camWas.equals(this.camera.matrixWorld);
@@ -332,8 +321,10 @@ export class World {
     if (!moved && !this.overrideScene && now > this.wakeUntil) {
       this.fpsAcc = this.fpsN = 0;
       if (now < this.idleAt) return;
-      this.idleAt = now + 250;
+      this.idleAt = now + (this.ambient && !LITE ? 30 : 250);      // life on the street at half rate: smooth to the eye, easy on the laptop
     }
+    const dt = Math.min(this.owed, 0.1);
+    this.owed = 0; this.elapsed += dt;
     this.tickers.forEach((f) => f(dt, this.elapsed));
     if (this.overrideScene) {
       const o = this.overrideScene, tm = this.renderer.toneMapping, ex = this.renderer.toneMappingExposure;
@@ -365,7 +356,6 @@ export class World {
     }
     if (fps >= 40) { this.lastFps = 0; return; }
     this.lastFps = fps;
-    if (this.ao?.enabled) { this.ao.enabled = false; this.lastFps = 0; return; }
     if (this.dprScale > 0.7) { this.dprScale -= 0.15; this.setQuality(this.quality); }
   }
   sunDir = new THREE.Vector3(0, 1, 0);

@@ -197,7 +197,15 @@ export class Campus {
           // daytime: a hint of curtains / interiors behind some panes so the glass isn't a flat black void
           float cur = step(0.45, fract(vWin * 3.7));
           vec3 drape = mix(vec3(0.42, 0.38, 0.33), vec3(0.78, 0.74, 0.67), fract(vWin * 29.1));
-          totalEmissiveRadiance += drape * cur * (1.0 - uNight) * 0.045;`);
+          totalEmissiveRadiance += drape * cur * (1.0 - uNight) * 0.05;
+          // each pane hangs a hair out of true, so the sky breaks up differently in every window
+          vec3 gN = normalize(vWinN + (vec3(fract(vWin * 17.3), fract(vWin * 41.9), fract(vWin * 71.1)) - 0.5) * 0.07);
+          vec3 gV = normalize(vWinP - cameraPosition), gR = reflect(gV, gN);
+          float gF = 0.1 + 0.9 * pow(1.0 - clamp(abs(dot(gV, gN)), 0.0, 1.0), 4.0);
+          vec3 gS = mix(vec3(0.62, 0.72, 0.82), vec3(0.16, 0.34, 0.62), smoothstep(0.0, 0.55, gR.y));
+          float ridge = 0.07 + 0.05 * sin(gR.x * 21.0) + 0.04 * sin(gR.z * 37.0 + gR.x * 9.0);          // the skyline opposite
+          gS = mix(vec3(0.16, 0.165, 0.15), gS, smoothstep(ridge - 0.012, ridge + 0.012, gR.y));
+          totalEmissiveRadiance += gS * gF * (1.0 - uNight) * 0.85;`);
     };
     m.customProgramCacheKey = () => 'vp-glass';
   }

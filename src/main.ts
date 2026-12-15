@@ -960,6 +960,7 @@ world.onTick(() => {
   } else world.controls.autoRotate = false;
 });
 let lastInteract = Date.now();
+setInterval(() => { world.ambient = entered && !document.hidden && lens.active !== 'place' && (S.mode === 'campus' || S.mode === 'tower' || S.mode === 'unit') && Date.now() - lastInteract < (IS_MOBILE ? 12000 : 600000); }, 400);
 ['pointerdown', 'wheel', 'keydown'].forEach((e) => addEventListener(e, () => (lastInteract = Date.now()), { passive: true }));
 
 const ray = new THREE.Raycaster();

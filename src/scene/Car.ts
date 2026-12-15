@@ -50,8 +50,8 @@ export function makeCar() {
   for (const s of [-1, 1]) {
     dark.push(bx(2.1, 0.1, 0.04, 0, 0.33, s * 0.875));
     for (const x of [-1.28, 1.3]) {
-      const arch = new THREE.CylinderGeometry(0.405, 0.405, 0.03, 26).rotateX(Math.PI / 2).translate(x, 0.35, s * 0.884).toNonIndexed(); arch.deleteAttribute('uv');
-      const ty = new THREE.CylinderGeometry(0.335, 0.335, 0.2, 26).rotateX(Math.PI / 2).translate(x, 0.335, s * 0.815).toNonIndexed(); ty.deleteAttribute('uv');
+      const arch = new THREE.CylinderGeometry(0.405, 0.405, 0.03, 18).rotateX(Math.PI / 2).translate(x, 0.35, s * 0.884).toNonIndexed(); arch.deleteAttribute('uv');
+      const ty = new THREE.CylinderGeometry(0.335, 0.335, 0.2, 18).rotateX(Math.PI / 2).translate(x, 0.335, s * 0.815).toNonIndexed(); ty.deleteAttribute('uv');
       dark.push(arch, ty);
       const r = new THREE.CylinderGeometry(0.215, 0.215, 0.02, 22).rotateX(Math.PI / 2).translate(x, 0.335, s * 0.912).toNonIndexed(); r.deleteAttribute('uv'); rim.push(r);
       for (let k = 0; k < 5; k++) { const a = (k / 5) * Math.PI * 2; dark.push(new THREE.BoxGeometry(0.05, 0.11, 0.012).translate(0, 0.14, 0).rotateZ(a + 0.63).translate(x, 0.335, s * 0.925).toNonIndexed().deleteAttribute('uv')); }
