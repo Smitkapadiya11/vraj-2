@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Pics } from './tex';
 import raw from '../data/places.json';
 import { Q, TIER } from '../quality';
 
@@ -26,7 +27,7 @@ export class Region {
     if (this.map) return;
     const blank = new THREE.DataTexture(new Uint8Array(4), 1, 1); blank.needsUpdate = true;
     const tex = { value: blank as THREE.Texture };
-    new THREE.TextureLoader().load(`./map/${Q.region}.webp?v=${__BUILD__}`, (t) => { t.colorSpace = THREE.NoColorSpace; t.anisotropy = 8; t.generateMipmaps = true; tex.value = t; this.done(); });
+    new Pics().load(`./map/${Q.region}.webp?v=${__BUILD__}`, (t) => { t.colorSpace = THREE.NoColorSpace; t.anisotropy = 8; t.generateMipmaps = true; tex.value = t; this.done(); });
     const mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, depthTest: false, toneMapped: false, fog: false,
       uniforms: { uT: tex, uK: this.k, uN: this.night },

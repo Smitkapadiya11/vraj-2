@@ -32,7 +32,7 @@ h1, h2, h3 { font-weight: 650; margin: 0; line-height: 1.15; }
 .muted { color: var(--muted); }
 #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
 /* lens falloff: quietly pulls the eye to the towers */
-#vig { position: fixed; inset: 0; z-index: 2; pointer-events: none; background: radial-gradient(ellipse 85% 80% at 50% 48%, transparent 58%, rgba(6, 18, 38, .3)); }
+#vig { position: fixed; inset: 0; z-index: 2; pointer-events: none; background: radial-gradient(ellipse 85% 80% at 50% 48%, transparent 62%, rgba(6, 18, 38, .16)); }
 .labels { position: fixed; inset: 0; pointer-events: none; z-index: 3; overflow: hidden; }
 .labels > * { pointer-events: auto; position: absolute; left: 0; top: 0; will-change: transform; }
 

@@ -143,13 +143,16 @@ function ldLine() {
   enterBtn.textContent = failed ? t('wRetry') : t('enter');
 }
 loadSkyVis(() => world.touch());
-campus.load((p) => elev(p * 0.94)).then(() => {
+campus.load((p) => elev(p * 0.94)).then(async () => {
   skyLit(world.scene);
+  campus.setNight(world.night);
+  await world.prepare();
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));      // two real frames behind the loader: shapes and shadows are on the graphics card
   loaded = true;
   elev(1);
-  campus.setNight(world.night);
   buildTowerLabels();
   setTimeout(() => lens.warm(), 2500);
+  setTimeout(() => void world.prepareEvening(), 1200);
   enterBtn.classList.add('on');
   ldLine();
   const startFromHash = location.hash.length > 2 || RECOVERED;
@@ -1079,7 +1082,7 @@ addEventListener('popstate', () => {
 });
 
 addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !photoWalk.active && !walk.active) stepBack();      // the walkthroughs handle their own keys
+  if (e.key === 'Escape' && !photoWalk.active && (!walk.active || !walk.ready)) stepBack();      // the walkthroughs handle their own keys
   if (S.tower && S.floor && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && (S.mode === 'tower' || S.mode === 'unit') && !(e.target as HTMLElement)?.closest?.('input,select,textarea') && !$('#modal').classList.contains('on')) {
     e.preventDefault();
     selectFloor(THREE.MathUtils.clamp(S.floor + (e.key === 'ArrowUp' ? 1 : -1), 1, NF));

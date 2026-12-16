@@ -81,7 +81,7 @@ export class Context {
       const sgn = A > 0 ? 1 : -1;
       // warm off-white with gentle per-building variation; sheds a cooler light grey
       if (kind === 1) col.setRGB(0.86, 0.87, 0.87, THREE.SRGBColorSpace);
-      else if (hex) { col.set(hex); const k = (col.r + col.g + col.b) / 3; col.lerp(new THREE.Color(k, k, k), 0.2).multiplyScalar(0.78 + (seed - 0.5) * 0.12); }   // colours seen on the street
+      else if (hex) { col.set(hex); const k = (col.r + col.g + col.b) / 3; col.lerp(new THREE.Color(k * 1.0, k * 1.005, k * 1.02), 0.58).multiplyScalar(0.84 + (seed - 0.5) * 0.1); }   // colours seen on the street, held back so the project carries the picture
       else col.setHSL(0.09 + (seed - 0.5) * 0.05, 0.07 + seed * 0.07, 0.62 + (hash(bi + 7) - 0.5) * 0.09, THREE.SRGBColorSpace); // quiet plaster greys: the neighbourhood stays a step behind the project
       const top = h + (kind === 1 ? 0.4 : PARAPET);
 

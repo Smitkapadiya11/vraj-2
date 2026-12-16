@@ -79,3 +79,4 @@ body.touch { --smoke: rgba(9, 22, 40, .82); -webkit-user-select: none; user-sele
 @media (max-width: 760px) and (pointer: coarse) { :root { --edge: 14px; } }      /* curved screens ignore touches right at the rim */
 @media (max-width: 900px) { .ai { bottom: var(--kb, 0px); transition: bottom .2s; } }
 body.touch #dock .fab { width: 46px; height: 46px; } body.touch #tabs button { min-height: 54px; }
+.w-load .w-x { position: absolute; top: calc(var(--edge) + var(--safe-t)); right: var(--edge); }

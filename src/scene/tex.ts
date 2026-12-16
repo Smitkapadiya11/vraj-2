@@ -1,7 +1,18 @@
 import * as THREE from 'three';
 import { Q } from '../quality';
 
-const loader = new THREE.TextureLoader();
+/** a picture is handed to the graphics card only after the browser has unpacked it in the background, so its arrival never costs a frame */
+export class Pics extends THREE.TextureLoader {
+  load(url: string, onLoad?: (t: THREE.Texture<HTMLImageElement>) => void, _p?: (e: ProgressEvent) => void, onError?: (e: unknown) => void) {
+    const t = new THREE.Texture<HTMLImageElement>(), im = new Image();
+    im.decoding = 'async';
+    im.onload = () => { (im.decode ? im.decode() : Promise.resolve()).catch(() => undefined).then(() => { t.image = im; t.needsUpdate = true; onLoad?.(t); }); };
+    im.onerror = (e) => onError?.(e);
+    im.src = url;
+    return t;
+  }
+}
+const loader = new Pics();
 const sheets = new Map<string, { t: THREE.Texture; ready: boolean; kids: THREE.Texture[] }>();
 const listeners: (() => void)[] = [];
 /** call back whenever a surface picture arrives */

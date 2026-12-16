@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Q } from '../quality';
-import { tex, fit } from './tex';
+import { tex, fit, Pics } from './tex';
 import { SITE } from '../data/project';
 
 /**
@@ -40,7 +40,7 @@ export class Ground {
   failed = 0;
   private map = new THREE.Group();
   private sat?: THREE.Group;
-  private loader = new THREE.TextureLoader();
+  private loader = new Pics();
 
   constructor(private anisotropy: number, private mobile: boolean, private onReady?: () => void) {
     this.loader.setCrossOrigin('anonymous');
@@ -74,7 +74,8 @@ export class Ground {
         float lum = dot(g0, vec3(0.3, 0.59, 0.11));
         float road = 1.0 - smoothstep(0.015, 0.05, abs(g0.r - g0.g) + abs(g0.g - g0.b));
         float green = smoothstep(0.0, 0.03, g0.g - g0.r);
-        g0 = mix(g0, vec3(lum) * vec3(1.06, 1.0, 0.9), mix(0.22, 0.36, green));
+        g0 = mix(g0, vec3(lum) * vec3(1.06, 1.0, 0.9), mix(0.22, 0.2, green));
+        g0 = mix(g0, pow(g0, vec3(0.8)) * vec3(1.0, 1.04, 0.92), green * 0.8) * (1.0 + 0.5 * (1.0 - road) * (1.0 - green * 0.45));      // fresh, watered green instead of satellite olive
         // scanned turf gives both grass and earth a real grain; two scales so it never looks tiled
         float gr = texture2D(uGrain, vG * 0.21).g * 0.6 + texture2D(uGrain, vG.yx * 0.037 + 0.3).g * 0.4;
         float grn = clamp(0.5 + (gr - 0.36) * 2.6, 0.25, 1.6);

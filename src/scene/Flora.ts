@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Pics } from './tex';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 /**
@@ -122,7 +123,7 @@ let atlas: THREE.Texture | undefined;
 let onLeaf: (() => void) | undefined;
 export function onLeafTexture(f: () => void) { onLeaf = f; }
 export function leafMaterial() {
-  atlas ??= (() => { const t = new THREE.TextureLoader().load(`./tex/leaves.webp?v=${__BUILD__}`, () => onLeaf?.()); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; })();
+  atlas ??= (() => { const t = new Pics().load(`./tex/leaves.webp?v=${__BUILD__}`, () => onLeaf?.()); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; })();
   const m = new THREE.MeshStandardMaterial({ map: atlas, vertexColors: true, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.82, metalness: 0, envMapIntensity: 0.7 });
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uWind = breeze;

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import gsap from 'gsap';
 import type { World } from './World';
 import { IS_MOBILE } from './World';
-import { fit } from './tex';
+import { fit, Pics } from './tex';
 import { TIER } from '../quality';
 const PANO = [2048, 3072, 6144][TIER];      // widest 360° picture this device should hold
 
@@ -21,7 +21,7 @@ export class RealView {
   private yaw = 0; private pitch = 0; private tYaw = 0; private tPitch = 0; private fov = 55; private tFov = 55;
   private drag?: { x: number; y: number; yaw: number; pitch: number };
   private pinch?: number;
-  private loader = new THREE.TextureLoader();
+  private loader = new Pics();
   private gyro?: { a0: number; b0: number; yaw0: number; pitch0: number };
   onLoad?: (ok: boolean) => void;
   /** walkthrough tour: several equirect nodes joined by floor hotspots */

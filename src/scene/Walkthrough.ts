@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { World } from './World';
 import { IS_MOBILE } from './World';
-import { release } from './tex';
+import { release, Pics } from './tex';
 import { Q, TIER } from '../quality';
 import { icon } from '../ui/icons';
 import { viewBit, room as roomName } from '../data/i18nContent';
@@ -114,7 +114,7 @@ export class Walkthrough {
       const loader = new GLTFLoader();
       loader.setMeshoptDecoder(MeshoptDecoder);
       const gltf = await retry((b) => loader.loadAsync(`${BASE}/walk.glb${v}${b}`, (e) => e.total && onProgress?.(0.2 * e.loaded / e.total)));
-      const tl = new THREE.TextureLoader();
+      const tl = new Pics();
       const suffix = IS_MOBILE ? '_m' : '';
       const getJson = <T,>(u: string) => retry((bs) => fetch(`${BASE}/${u}${v}${bs}`).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json(); })) as Promise<T>;
       const [mats, assets, lmInfo] = await Promise.all([
@@ -582,12 +582,12 @@ export class Walkthrough {
           <button class="w-btn" id="wReal3D">${H.t('back3d')}</button>
         </div>
       </div>
-      <div class="w-load"><div class="w-load-in"><small>${H.t('title')}</small><b>${H.t('loading')}</b><i><em></em></i><span>0%</span></div></div>`;
+      <div class="w-load"><button class="w-btn w-x" id="wX0" aria-label="${H.t('exit')}">${icon('x')}</button><div class="w-load-in"><small>${H.t('title')}</small><b>${H.t('loading')}</b><i><em></em></i><span>0%</span></div></div>`;
     document.body.appendChild(ui);
     this.ui = ui;
     this.mini = ui.querySelector('.w-mini') as HTMLCanvasElement;
     (ui.querySelector('#wEnq') as HTMLAnchorElement).href = H.enquireHref();
-    (ui.querySelector('#wX') as HTMLElement).onclick = () => H.onExit();
+    (ui.querySelector('#wX') as HTMLElement).onclick = (ui.querySelector('#wX0') as HTMLElement).onclick = () => H.onExit();      // also while it is still loading: never trapped behind a slow connection
     (ui.querySelector('#wBal') as HTMLElement).onclick = () => { this.hideList(); this.place('balcony'); };
     (ui.querySelector('#wPhoto') as HTMLElement).onclick = () => { this.hideList(); if (document.pointerLockElement) document.exitPointerLock(); this.startReal(this.nearestSpot()); };
     (ui.querySelector('#wRealPrev') as HTMLElement).onclick = () => this.stepReal(-1);

@@ -80,6 +80,7 @@ export class World {
 
   constructor(public canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', alpha: false });
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV;      // asking the driver for its log makes it stop and wait
     this.renderer.setPixelRatio(this.dpr());
     this.renderer.setSize(innerWidth, innerHeight, false);
     // Khronos PBR Neutral keeps material colours true (white plaster stays white, charcoal stays charcoal)
@@ -237,19 +238,19 @@ export class World {
     // neutral sky fill + warm ground bounce: shaded facades read as soft grey, not icy blue
     this.hemi.color.setRGB(0.93 - 0.63 * this.night, 0.95 - 0.5 * this.night, 1.0 - 0.15 * this.night);
     this.hemi.groundColor.setRGB(0.62 * day + 0.1, 0.53 * day + 0.1, 0.42 * day + 0.16);
-    this.renderer.toneMappingExposure = (this.renderer.toneMapping === THREE.NeutralToneMapping ? 0.86 : 0.84) + 0.52 * this.night;
+    this.renderer.toneMappingExposure = (this.renderer.toneMapping === THREE.NeutralToneMapping ? 0.94 : 0.9) + 0.44 * this.night;
     const fog = this.scene.fog as THREE.FogExp2;
     // haze takes the sky's horizon tint: pale blue-grey at noon, warm gold near sunrise/sunset, deep blue at night
-    fog.color.setRGB(0.78, 0.85, 0.93).lerp(new THREE.Color().setRGB(1.0, 0.83, 0.66), 0.8 * warm * warm + 0.1 * warm)
+    fog.color.setRGB(0.86, 0.93, 1.0).lerp(new THREE.Color().setRGB(1.08, 0.93, 0.78), 0.8 * warm * warm + 0.06 * warm)
       .lerp(new THREE.Color().setRGB(0.13, 0.12, 0.185), this.night);
     // on the post-processing path the whole frame is exposed down a little; give the sky that light back
     const lift = IS_MOBILE ? 1 : 1 + 0.2 * (1 - this.night);
     fog.color.multiplyScalar(lift);
-    fog.density = (0.00034 + 0.00034 * warm * day + 0.0002 * this.night) * this.haze;
+    fog.density = (0.00046 + 0.00034 * warm * day + 0.0002 * this.night) * this.haze;
     // ---- sky: clear morning → blue hour
     const n = this.night, q = this.dome.material.uniforms, C = (a: number[], b: number[]) => new THREE.Color().setRGB(a[0], a[1], a[2]).lerp(new THREE.Color().setRGB(b[0], b[1], b[2]), n);
-    q.uZen.value.copy(C([0.10, 0.27, 0.60], [0.006, 0.014, 0.05])).multiplyScalar(lift);
-    q.uMid.value.copy(C([0.36, 0.60, 0.88], [0.026, 0.06, 0.16])).multiplyScalar(lift);
+    q.uZen.value.copy(C([0.11, 0.31, 0.68], [0.006, 0.014, 0.05])).multiplyScalar(lift);
+    q.uMid.value.copy(C([0.38, 0.65, 0.95], [0.026, 0.06, 0.16])).multiplyScalar(lift);
     q.uHor.value.copy(fog.color);
     q.uGlow.value.copy(C([1.0, 0.86 - 0.12 * warm, 0.72 - 0.3 * warm], [0.46, 0.2, 0.12]));
     q.uSun.value.copy(n > 0.5 ? DUSK_AZ : dir);
@@ -322,12 +323,21 @@ export class World {
 
   /** true while a full-screen 2D view (photoreal orbit) covers the canvas: skip 3D rendering to save battery */
   paused = false;
+  /** nothing is drawn until the drawing programs are ready: the loader moves smoothly and the first frame is a full one */
+  hold = true;
+  private async compile(glow: boolean) {
+    const r = this.renderer; r.setRenderTarget(glow ? this.composer.renderTarget1 : null);      // the same material needs its own program for the glow pass
+    try { const p = r.compileAsync(this.scene, this.camera); r.setRenderTarget(null); await Promise.race([p, new Promise((ok) => setTimeout(ok, 6000))]); } catch { r.setRenderTarget(null); }
+  }
+  async prepare() { if (!LITE) await this.compile(!IS_MOBILE); this.hold = false; this.shadows(); }
+  /** phones draw straight to the screen by day; get the evening programs ready in a quiet moment, long before anyone presses the moon */
+  async prepareEvening() { if (!LITE && IS_MOBILE && Q.bloom) await this.compile(true); }
   private loop = () => {
     requestAnimationFrame(this.loop);
     const now = performance.now(), raw = (now - this.last) / 1000;
     if (IS_MOBILE && raw < 0.0095) return;      // 120 Hz phones: 60 steady frames feel smoother than 120 uneven ones, and the phone stays cool
     this.last = now;
-    if (this.paused) { this.owed = 0; return; }
+    if (this.paused || this.hold) { this.owed = 0; return; }
     this.owed += raw;
     if (this.controls.enabled) this.controls.update();
     this.camera.updateMatrixWorld();

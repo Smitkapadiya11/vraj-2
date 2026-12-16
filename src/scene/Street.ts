@@ -79,7 +79,7 @@ export class Street {
     const add = (g: THREE.BufferGeometry, m: THREE.Material, cast = false) => { const k = new THREE.Mesh(g, m); k.castShadow = cast; k.receiveShadow = true; this.group.add(k); return k; };
 
     // ---- surfaces
-    const asphalt = std({ map: tex('asphalt', 5), normalMap: relief('asphalt_n', 5), roughnessMap: relief('asphalt_r', 5), roughness: 1, color: 0xd9d4cc });
+    const asphalt = std({ map: tex('asphalt', 5), normalMap: relief('asphalt_n', 5), roughnessMap: relief('asphalt_r', 5), roughness: 1, color: 0xd9d4cc }); asphalt.color.setRGB(1.75, 1.67, 1.52);      // sun-bleached, not freshly laid
     add(ribbon([[-12.4, 0.02], [-1.15, 0.05]]), asphalt); add(ribbon([[1.15, 0.05], [12.4, 0.02]]), asphalt);
     const pave = std({ map: tex('paver', 1.8), normalMap: relief('paver_n', 1.8), roughness: 1, color: 0xe9ded0 });
     add(ribbon([[-15, 0.14], [-12.6, 0.14], [-12.4, 0.12], [-12.4, 0]]), pave);
