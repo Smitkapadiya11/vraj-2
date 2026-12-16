@@ -933,12 +933,13 @@ function placeTowers(show: boolean) {
   const W = crowded ? MINI_W : FULL_W, H = crowded ? MINI_H : FULL_H;
   pts.sort((a, b) => b.y - a.y);
   const boxes: { x: number; top: number; bot: number }[] = [];
+  const roof = document.body.classList.contains('presenting') ? 2 : 62;      // the top bar is away while presenting
   for (const p of pts) {
     let lift = 0;
     const clash = () => boxes.some((q) => Math.abs(q.x - p.x) < W + GAP && p.y - STEM - lift > q.top - GAP && p.y - STEM - lift - H < q.bot + GAP);
     for (let k = 0; k < 6 && clash(); k++) lift += H + GAP;
     boxes.push({ x: p.x, top: p.y - STEM - lift - H, bot: p.y - STEM - lift });
-    if (p.y - STEM - lift - H < 62) { p.el.style.display = 'none'; continue; }      // would slide under the top bar
+    if (p.y - STEM - lift - H < roof) { p.el.style.display = 'none'; continue; }      // would slide under the top bar
     p.el.style.setProperty('--stem', `${STEM + lift}px`);
     p.el.style.transform = `translate(-50%,-100%) translate(${p.x}px, ${p.y}px)`;
   }
