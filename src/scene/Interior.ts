@@ -17,7 +17,7 @@ export class Interior {
   private cache = new Map<string, THREE.Object3D>();
   current?: THREE.Object3D;
   type: 'A' | 'B' | 'C' = 'A';
-  labels: { el: HTMLElement; pos: THREE.Vector3; room: string }[] = [];
+  labels: { el: HTMLElement; pos: THREE.Vector3; room: string; w?: number }[] = [];
   active = false;
 
   constructor(private world: World, private labelLayer: HTMLElement) {
@@ -94,7 +94,8 @@ export class Interior {
     const P = PLANS[this.type];
     const xs = P.rooms.flatMap((r) => [r.r[0], r.r[2]]), ys = P.rooms.flatMap((r) => [r.r[1], r.r[3]]);
     const CX = (Math.min(...xs) + Math.max(...xs)) / 2, CY = (Math.min(...ys) + Math.max(...ys)) / 2;
-    for (const r of P.rooms) {
+    const big = (r: { r: number[] }) => (r.r[2] - r.r[0]) * (r.r[3] - r.r[1]);
+    for (const r of [...P.rooms].sort((a, b) => Math.abs(big(b)) - Math.abs(big(a)))) {
       if (!r.dim) continue;
       const x = ((r.r[0] + r.r[2]) / 2 - CX) * P.mpp, z = ((r.r[1] + r.r[3]) / 2 - CY) * P.mpp;
       const el = document.createElement('button');
@@ -134,10 +135,14 @@ export class Interior {
   private v = new THREE.Vector3();
   private updateLabels() {
     const w = innerWidth, h = innerHeight;
+    const boxes: number[][] = [];
     for (const l of this.labels) {
       this.v.copy(l.pos).project(this.camera);
-      const vis = this.v.z < 1;
-      l.el.style.transform = `translate(-50%,-50%) translate(${(this.v.x * 0.5 + 0.5) * w}px, ${(-this.v.y * 0.5 + 0.5) * h}px)`;
+      const x = (this.v.x * 0.5 + 0.5) * w, y = (-this.v.y * 0.5 + 0.5) * h, hw = (l.w ||= l.el.offsetWidth || 80) / 2 + 2;
+      // where two names would cover each other, the larger room keeps its name until the visitor moves closer
+      const vis = this.v.z < 1 && !boxes.some((b) => x - hw < b[2] && x + hw > b[0] && Math.abs(y - b[1]) < 26);
+      if (vis) boxes.push([x - hw, y, x + hw]);
+      l.el.style.transform = `translate(-50%,-50%) translate(${x}px, ${y}px)`;
       l.el.style.opacity = vis ? '1' : '0';
     }
   }

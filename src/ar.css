@@ -5,8 +5,8 @@ body { color: #0b2340; font: 500 17px/1.45 Anek, AnekDev, system-ui, sans-serif;
 body::before { content: ''; position: fixed; inset: 0; background: radial-gradient(110% 80% at 50% 38%, #2b4464 0%, #12233b 52%, #081424 100%); opacity: 0; transition: opacity .9s; pointer-events: none; }
 body.eve::before { opacity: 1; }
 #v, #poster { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; outline: none; cursor: grab; }
-#v { opacity: 0; transition: opacity .8s; } #v.on { opacity: 1; } #v:active { cursor: grabbing; }
-#poster { width: min(560px, 92vw); height: auto; inset: auto; left: 50%; top: 40%; transform: translate(-50%, -50%); transition: opacity .6s; pointer-events: none; } #poster.off { opacity: 0; }
+#v { opacity: 0; transition: opacity .7s .18s; } #v.on { opacity: 1; } #v:active { cursor: grabbing; }
+#poster { width: min(560px, 92vw); height: auto; inset: auto; left: 50%; top: 40%; transform: translate(-50%, -50%); transition: opacity .2s; pointer-events: none; } #poster.off { opacity: 0; }
 header { position: fixed; z-index: 2; left: 0; right: 0; top: 0; padding: calc(14px + env(safe-area-inset-top)) 18px 0; display: flex; justify-content: space-between; align-items: center; pointer-events: none; }
 header > * { pointer-events: auto; }
 #home img { height: 54px; width: auto; display: block; }

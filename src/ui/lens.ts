@@ -413,11 +413,18 @@ export class Lens {
   private add(el: HTMLElement, p: THREE.Vector3, pr: number) { el.style.visibility = 'hidden'; this.layer.appendChild(el); this.labs.push({ el, p, pr }); this.labs.sort((a, b) => b.pr - a.pr); this.d.world.touch(); }
   private clearLabs() { this.labs.forEach((l) => l.el.remove()); this.labs = []; }
   private v3 = new THREE.Vector3();
+  /** labels stay clear of the top bar and the floating buttons */
+  private keep: { t: number; b: number[][] } = { t: 0, b: [] };
+  private keepOut() {
+    const now = performance.now();
+    if (now - this.keep.t > 400) this.keep = { t: now, b: ['#top', '#dock'].map((q) => $(q)?.getBoundingClientRect()).filter((r) => r && r.width > 0).map((r) => [r.left, r.top, r.right, r.bottom]) };
+    return this.keep.b.slice();
+  }
   private tick(dt: number) {
     const w = this.d.world;
     if (this.active === 'place') { this.region.tick(dt, w.camera.position.distanceTo(w.controls.target)); if (this.sel) w.touch(120); }
     if (!this.labs.length) return;
-    const W = innerWidth, H = innerHeight, boxes: number[][] = [], lay = document.body.classList;
+    const W = innerWidth, H = innerHeight, boxes: number[][] = this.keepOut(), lay = document.body.classList;
     const hide = lay.contains('touring') || lay.contains('opening');
     for (const l of this.labs) {
       this.v3.copy(l.p).project(w.camera);

@@ -220,17 +220,17 @@ function opening() {
 
 /** keep the towers in the middle of the space that the panels leave free */
 function frameView(center = false) {
-  let dx = 0, dy = 0;
+  let dx = 0, dy = 0, zoom = 1;
   if (!center && !touring && !opener && !lens.view && (S.mode === 'campus' || S.mode === 'tower' || S.mode === 'unit')) {
     const open = (q: string) => { const e = $(q); if (q === '#ctx' && document.body.classList.contains('nopanel')) return null; return !e.classList.contains('hidden') && !e.classList.contains('min') ? e : null; };
     const c = open('#ctx'), k = open('#card');
     const show = document.body.classList.contains('presenting');
     if (innerHeight <= 520 && innerWidth <= 1000) { if (c || k) dx = -Math.min(330, innerWidth * 0.44) / 2; }
-    else if (narrow()) { const h = (k ?? c)?.offsetHeight ?? 0; if (h) dy = -(h + 10) / 2; }
+    else if (narrow()) { const h = (k ?? c)?.offsetHeight ?? 0; if (h) dy = -(h + 10) / 2; if (h && S.mode === 'campus') { zoom = 0.78; dy += 46; } }
     else dx = ((c ? 360 : 0) - (document.body.classList.contains('ai-open') ? 420 : k ? 388 : 0)) / 2;
     if (show) { dy = Math.min(dy, 0) - innerHeight * 0.08; if (document.getElementById('finale') && !narrow()) dx = -innerWidth * 0.12; }
   }
-  world.shift(dx, dy);
+  world.shift(dx, dy, zoom);
 }
 addEventListener('resize', () => frameView());
 addEventListener('vp:chat', () => frameView());
@@ -274,7 +274,7 @@ onLang(() => { if (TOUR) for (const id in TOUR) TOUR[id].label = t(`room_${id}` 
 // ------------------------------------------------------------------ surroundings, amenities, sunlight, and the view from any flat
 const lens = new Lens({
   world, campus, context, ground, narrow, morning: MORNING, evening: EVENING,
-  home: (fly) => resetCampus(fly), panel: () => { if (entered) renderCtx(); }, tabs: () => renderTabs(), openPanel: (v) => setCtxOpen(v),
+  home: (fly) => { if (S.mode === 'balcony') exitBalcony(); if (S.mode === 'interior') closeInside(); resetCampus(fly); }, panel: () => { if (entered) renderCtx(); }, tabs: () => renderTabs(), openPanel: (v) => setCtxOpen(v),
   setHour: (h) => setHour(h), hint, frame: () => frameView(), sync: () => syncHash(),
   light: (h) => glideHour(h, 1.4),
   ar: () => void openAR(),
@@ -518,12 +518,13 @@ function towerCam(tw: string, floor?: number | null) {
   return { pos, target };
 }
 function goCampus() {
+  if (S.mode === 'balcony') exitBalcony();
   quitLens();
   resetCampus(true);
   syncHash();
 }
 /** leave whichever way of looking is open, without moving the camera */
-function quitLens() { if (lens.view) lens.leaveView(false); if (lens.active) lens.close(false); }
+function quitLens() { if (S.mode === 'interior') { closeInside(); S.mode = 'campus'; renderHud(); } if (lens.view) lens.leaveView(false); if (lens.active) lens.close(false); }
 function selectTower(tw: string, floor: number | null = null) {
   stopTour();
   quitLens();
@@ -649,6 +650,8 @@ function exitBalcony() {
   $('#balFade').classList.remove('white', 'on');
 }
 function closeInside() {
+  if (photoWalk.active) { photoWalk.close(); walk.leaveImmersive(); }
+  if (world.paused && !document.getElementById('notice')) { world.paused = false; world.touch(); }
   if (walk.active) walk.close();
   interior.close();
 }
@@ -665,7 +668,9 @@ async function openWalk(at: 'door' | 'balcony' = 'door') {
   world.paused = true;      // the photographs cover the whole screen: nothing to draw behind them
   if (TIER < 2) release(world.scene);
   syncHash();
-  await photoWalk.open(at);
+  const opening = photoWalk.open(at); renderHud();
+  await opening;
+  if (S.mode !== 'interior') { photoWalk.close(); world.paused = false; world.touch(); return; }      // left again while it was still opening
   syncHash();
 }
 async function open3DWalk(at: 'door' | 'balcony' = 'door') {

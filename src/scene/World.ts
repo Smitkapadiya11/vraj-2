@@ -152,15 +152,16 @@ export class World {
   /** something on screen changed: keep drawing for a moment (the picture is otherwise only redrawn when the camera moves) */
   touch(ms = 1400) { this.wakeUntil = Math.max(this.wakeUntil, performance.now() + ms); }
   /** slide the picture inside the window (pixels) so the subject sits between the panels, not under them */
-  private off = { x: 0, y: 0 };
-  shift(x: number, y: number) {
+  private off = { x: 0, y: 0, k: 1 };
+  shift(x: number, y: number, zoom = 1) {
     gsap.killTweensOf(this.off);
-    if (Math.abs(x - this.off.x) < 1 && Math.abs(y - this.off.y) < 1) { this.applyShift(); return; }
-    gsap.to(this.off, { x, y, duration: 0.7, ease: 'power3.out', overwrite: true, onUpdate: () => this.applyShift() });
+    if (Math.abs(x - this.off.x) < 1 && Math.abs(y - this.off.y) < 1 && Math.abs(zoom - this.off.k) < 0.005) { this.applyShift(); return; }
+    gsap.to(this.off, { x, y, k: zoom, duration: 0.7, ease: 'power3.out', overwrite: true, onUpdate: () => this.applyShift() });
   }
   private applyShift() {
-    const w = innerWidth, h = innerHeight;
+    const w = innerWidth, h = innerHeight; this.camera.zoom = this.off.k;
     if (this.off.x || this.off.y) this.camera.setViewOffset(w, h, -this.off.x, -this.off.y, w, h); else this.camera.clearViewOffset();
+    this.camera.updateProjectionMatrix();
     this.touch();
   }
   /** geometry or sun changed: redraw the shadow map once */

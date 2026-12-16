@@ -309,8 +309,16 @@ export class PhotoWalk {
     const { W, dw } = this.size(), half = W / dw / 2, m = 70 / dw;
     const ring = this.visible(i).sort((a, b) => Math.abs(a.u - 0.5) - Math.abs(b.u - 0.5))[0];
     const off = ring ? Math.sign(ring.u - 0.5) * Math.max(0, Math.abs(ring.u - 0.5) - half + m) : 0;
-    this.pan = { x: Math.abs(off) < 0.22 ? -off * dw : 0, y: 0 };
+    const toX = Math.abs(off) < 0.22 ? -off * dw : 0;
+    // the first look on an upright phone: begin on the sofa, then drift across the room to where one can walk
+    const look = how === 'fade' && s.key === 'living' && half < 0.3 && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.pan = { x: look ? 0.09 * dw : toX, y: 0 };
     this.layout();
+    if (look) {
+      const a = this.pan.x, t0 = performance.now() + 1500;
+      const go = (t: number) => { if (!this.active || this.drag || this.cur !== i) return; const k = Math.min(1, Math.max(0, (t - t0) / 3200)); if (k > 0) this.setPan(a + (toX - a) * (k * k * (3 - 2 * k)), 0); if (k < 1) requestAnimationFrame(go); };
+      setTimeout(() => requestAnimationFrame(go), 1400);
+    }
     this.placeSpots(next, i);
     next.classList.add('front'); prev.classList.remove('front');
     const sr = this.stage.getBoundingClientRect();

@@ -19,7 +19,7 @@ export function fit(t: THREE.Texture, max: number) {
 export function tex(f: string, m: number, color = true) {
   let s = sheets.get(f);
   if (!s) {
-    const t = loader.load(`./tex/${f}.jpg?v=${__BUILD__}`, (x) => { fit(x, Q.tex); s!.ready = true; s!.kids.forEach((k) => (k.needsUpdate = true)); listeners.forEach((l) => l()); });
+    const t = loader.load(`./tex/${Q.tex <= 512 ? 'm/' : ''}${f}.webp?v=${__BUILD__}`, (x) => { fit(x, Q.tex); s!.ready = true; s!.kids.forEach((k) => (k.needsUpdate = true)); listeners.forEach((l) => l()); });
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = Q.aniso;
     s = { t, ready: false, kids: [] }; sheets.set(f, s);
   }
