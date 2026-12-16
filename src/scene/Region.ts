@@ -21,13 +21,13 @@ export class Region {
   private lines = new Map<string, { mesh: THREE.Mesh; u: { on: { value: number }; rev: { value: number } } }>();
   private map?: THREE.Mesh;
 
-  constructor(private done: () => void) { this.group.visible = false; }
+  constructor(private done: (t: THREE.Texture) => void) { this.group.visible = false; }
 
   private build() {
     if (this.map) return;
     const blank = new THREE.DataTexture(new Uint8Array(4), 1, 1); blank.needsUpdate = true;
     const tex = { value: blank as THREE.Texture };
-    new Pics().load(`./map/${Q.region}.webp?v=${__BUILD__}`, (t) => { t.colorSpace = THREE.NoColorSpace; t.anisotropy = 8; t.generateMipmaps = true; tex.value = t; this.done(); });
+    new Pics().load(`./map/${Q.region}.webp?v=${__BUILD__}`, (t) => { t.colorSpace = THREE.NoColorSpace; t.anisotropy = 8; t.generateMipmaps = true; tex.value = t; this.done(t); });
     const mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, depthTest: false, toneMapped: false, fog: false,
       uniforms: { uT: tex, uK: this.k, uN: this.night },
@@ -97,7 +97,7 @@ export class Region {
 
   /** fetch the city map ahead of time, so the first tap shows it at once */
   warm() { this.build(); }
-  show(on: boolean) { if (on) this.build(); else if (TIER < 2 && this.map) (this.map.material as THREE.ShaderMaterial).uniforms.uT.value.dispose(); this.group.visible = on; }
+  show(on: boolean) { if (on) this.build(); else if (TIER < 1 && this.map) (this.map.material as THREE.ShaderMaterial).uniforms.uT.value.dispose(); this.group.visible = on; }
   set opacity(v: number) { this.k.value = v; }
   get opacity() { return this.k.value; }
   setNight(n: number) { this.night.value = n; }

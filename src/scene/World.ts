@@ -331,7 +331,7 @@ export class World {
   }
   async prepare() { if (!LITE) await this.compile(!IS_MOBILE); this.hold = false; this.shadows(); }
   /** phones draw straight to the screen by day; get the evening programs ready in a quiet moment, long before anyone presses the moon */
-  async prepareEvening() { if (!LITE && IS_MOBILE && Q.bloom) await this.compile(true); }
+  async prepareRest() { if (LITE) return; await this.compile(!IS_MOBILE); if (IS_MOBILE && Q.bloom) await this.compile(true); }
   private loop = () => {
     requestAnimationFrame(this.loop);
     const now = performance.now(), raw = (now - this.last) / 1000;

@@ -151,8 +151,7 @@ campus.load((p) => elev(p * 0.94)).then(async () => {
   loaded = true;
   elev(1);
   buildTowerLabels();
-  setTimeout(() => lens.warm(), 2500);
-  setTimeout(() => void world.prepareEvening(), 1200);
+  setTimeout(() => { lens.warm(); void world.prepareRest(); }, 1200);
   enterBtn.classList.add('on');
   ldLine();
   const startFromHash = location.hash.length > 2 || RECOVERED;
@@ -672,7 +671,7 @@ async function openWalk(at: 'door' | 'balcony' = 'door') {
   S.mode = 'interior';
   renderAll();
   world.paused = true;      // the photographs cover the whole screen: nothing to draw behind them
-  if (TIER < 2) release(world.scene);
+  if (TIER < 1) release(world.scene);
   syncHash();
   const opening = photoWalk.open(at); renderHud();
   await opening;
@@ -685,7 +684,7 @@ async function open3DWalk(at: 'door' | 'balcony' = 'door') {
   closeModal();
   S.mode = 'interior';
   renderAll();
-  if (TIER < 2) release(world.scene);
+  if (TIER < 1) release(world.scene);
   await walk.open(undefined, at);
   syncHash();
 }

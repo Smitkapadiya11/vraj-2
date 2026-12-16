@@ -79,7 +79,7 @@ export class Interior {
   }
 
   close() {
-    if (this.active && this.current && TIER < 2) release(this.current, true);
+    if (this.active && this.current && TIER < 1) release(this.current, true);
     this.active = false;
     this.controls.enabled = false;
     this.world.controls.enabled = true;

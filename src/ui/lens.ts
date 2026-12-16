@@ -113,7 +113,7 @@ export class Lens {
   private cache = new Map<string, number>();
 
   constructor(private d: Deps) {
-    this.region = new Region(() => d.world.touch());
+    this.region = new Region((t) => { d.world.renderer.initTexture(t); d.world.touch(); });
     d.world.scene.add(this.region.group);
     this.layer = document.createElement('div'); this.layer.className = 'labels'; this.layer.id = 'lensLabels'; $('#labels').after(this.layer);
     this.bar = document.createElement('nav'); this.bar.id = 'lens'; this.bar.className = 'panel'; $('#tabs').before(this.bar);
