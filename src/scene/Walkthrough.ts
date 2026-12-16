@@ -3,6 +3,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { World } from './World';
 import { IS_MOBILE } from './World';
+import { release } from './tex';
+import { Q, TIER } from '../quality';
 import { icon } from '../ui/icons';
 import { viewBit, room as roomName } from '../data/i18nContent';
 
@@ -428,7 +430,7 @@ export class Walkthrough {
     this.world.controls.enabled = false;
     this.world.overrideScene = { scene: this.scene, camera: this.camera, toneMapping: THREE.ACESFilmicToneMapping, exposure: 0.53 };
     this.world.overrideResize = () => this.fit();
-    this.dprMax = Math.min(devicePixelRatio, IS_MOBILE ? 1.5 : 1.75);
+    this.dprMax = Math.min(devicePixelRatio, IS_MOBILE ? 1.5 : 1.75, Math.max(0.6, Math.sqrt(Q.pixels / (innerWidth * innerHeight))));
     this.dpr = this.dprMax;
     this.buildUi();
     this.fit();
@@ -471,6 +473,7 @@ export class Walkthrough {
     this.setForced(false);
     if (wasActive) this.leaveImmersive();
     this.locked = false;
+    if (wasActive && TIER < 2) release(this.scene, true);
     this.world.overrideScene = undefined;
     this.world.overrideResize = undefined;
     this.world.controls.enabled = true;

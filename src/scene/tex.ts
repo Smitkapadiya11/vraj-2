@@ -1,0 +1,45 @@
+import * as THREE from 'three';
+import { Q } from '../quality';
+
+const loader = new THREE.TextureLoader();
+const sheets = new Map<string, { t: THREE.Texture; ready: boolean; kids: THREE.Texture[] }>();
+const listeners: (() => void)[] = [];
+/** call back whenever a surface picture arrives */
+export const onTexture = (f: () => void) => listeners.push(f);
+
+/** bring a picture down to what this device can hold */
+export function fit(t: THREE.Texture, max: number) {
+  const im = t.image as HTMLImageElement | undefined; if (!im || im.width <= max) return;
+  const c = document.createElement('canvas'); c.width = max; c.height = Math.max(1, Math.round((im.height / im.width) * max));
+  const g = c.getContext('2d'); if (!g) return;
+  g.drawImage(im, 0, 0, c.width, c.height); t.image = c; t.needsUpdate = true;
+}
+
+/** a scanned surface repeating every `m` metres; every size of the same surface shares one picture in graphics memory */
+export function tex(f: string, m: number, color = true) {
+  let s = sheets.get(f);
+  if (!s) {
+    const t = loader.load(`./tex/${f}.jpg?v=${__BUILD__}`, (x) => { fit(x, Q.tex); s!.ready = true; s!.kids.forEach((k) => (k.needsUpdate = true)); listeners.forEach((l) => l()); });
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = Q.aniso;
+    s = { t, ready: false, kids: [] }; sheets.set(f, s);
+  }
+  const k = s.t.clone(); k.repeat.set(1 / m, 1 / m);
+  if (s.ready) k.needsUpdate = true; else k.version = 0;
+  s.kids.push(k);
+  return k;
+}
+/** surface relief (normal or roughness); left out on the smallest devices */
+export const relief = (f: string, m: number) => (Q.relief ? tex(f, m, false) : null);
+
+/** give a scene's pictures and shapes back to the graphics card; three.js uploads them again by itself when they are next drawn */
+export function release(root: THREE.Object3D, shapes = false) {
+  const seen = new Set<THREE.Texture>();
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (shapes) m.geometry?.dispose?.();
+    if (!m.material) return;
+    for (const k of Array.isArray(m.material) ? m.material : [m.material])
+      for (const v of Object.values(k)) if (v && (v as THREE.Texture).isTexture && !(v as { isRenderTargetTexture?: boolean }).isRenderTargetTexture) seen.add(v as THREE.Texture);
+  });
+  seen.forEach((t) => t.dispose());
+}

@@ -6,6 +6,8 @@ import { PLANS } from '../data/project';
 import { room } from '../data/i18nContent';
 import type { World } from './World';
 import { IS_MOBILE } from './World';
+import { release } from './tex';
+import { TIER } from '../quality';
 
 /** Light-baked furnished dollhouse of a unit type (models baked in Blender Cycles). */
 export class Interior {
@@ -76,6 +78,7 @@ export class Interior {
   }
 
   close() {
+    if (this.active && this.current && TIER < 2) release(this.current, true);
     this.active = false;
     this.controls.enabled = false;
     this.world.controls.enabled = true;

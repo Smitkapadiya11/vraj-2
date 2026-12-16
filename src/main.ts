@@ -2,6 +2,8 @@ import './styles.css';
 import './lens.css';
 import * as THREE from 'three';
 import gsap from 'gsap';
+import { Q, TIER, RECOVERED, stepDown } from './quality';
+import { release } from './scene/tex';
 import { World, IS_MOBILE } from './scene/World';
 import { PhotoWalk } from './scene/PhotoWalk';
 import { Campus, toV, STATUS_COLOR } from './scene/Campus';
@@ -21,10 +23,10 @@ import { L, DIR3, TAG3, room, viewBit, PROJECT_NAME, PLACE, ADDRESS, CAT3, GAL3,
 import { SITE_PHOTOS, SET_INFO, photoSrc, type SitePhoto } from './data/sitePhotos';
 import { icon } from './ui/icons';
 import { sales } from './sales/store';
-import { initSales, cardSalesHtml, cardActsHtml, bindCardSales, unitExtra, floorExtra, waRef, trackOpen, demoItems, startTour } from './sales/ui';
+import { initSales, closeConsole as sales_closeConsole, cardSalesHtml, cardActsHtml, bindCardSales, unitExtra, floorExtra, waRef, trackOpen, demoItems, startTour } from './sales/ui';
 import { lakhTxt } from './sales/pricing';
 import { saveOffline, offlineReady } from './offline';
-import { Lens, streetView, hoursTxt } from './ui/lens';
+import { Lens, streetView, hoursTxt, sunHours } from './ui/lens';
 
 // ------------------------------------------------------------------ setup
 // Where .glb models are stored as hosted blobs (e.g. a sandboxed demo host), index.html maps their paths to blob urls.
@@ -34,12 +36,12 @@ const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySele
 const canvas = $<HTMLCanvasElement>('#c');
 const world = new World(canvas);
 const campus = new Campus(world);
-const ground = new Ground(world.renderer.capabilities.getMaxAnisotropy(), IS_MOBILE, () => world.touch());
+const ground = new Ground(Math.min(Q.aniso, world.renderer.capabilities.getMaxAnisotropy()), IS_MOBILE, () => world.touch());
 world.scene.add(ground.group);
 const context = new Context();
 world.scene.add(context.group);
 world.onTick(() => context.look(world.controls.target));
-const trees = new Trees(IS_MOBILE);
+const trees = new Trees();
 world.scene.add(trees.group);
 world.scene.add(buildLandmarks());
 const interior = new Interior(world, $('#roomLabels'));
@@ -149,9 +151,9 @@ campus.load((p) => elev(p * 0.94)).then(() => {
   setTimeout(() => lens.warm(), 2500);
   enterBtn.classList.add('on');
   ldLine();
-  const startFromHash = location.hash.length > 2;
+  const startFromHash = location.hash.length > 2 || RECOVERED;
   enterBtn.onclick = () => { if (!HOLD) { enter(startFromHash); return; } entered = true; $('#loader').classList.add('done'); startTour(); };
-  if (!HOLD) setTimeout(() => { if (!entered) enter(startFromHash); }, 4500);
+  if (!HOLD) setTimeout(() => { if (!entered) enter(startFromHash); }, RECOVERED ? 300 : 4500);
 }).catch((e) => {
   console.error(e);
   failed = true; ldLine();
@@ -225,12 +227,13 @@ function frameView(center = false) {
     const show = document.body.classList.contains('presenting');
     if (innerHeight <= 520 && innerWidth <= 1000) { if (c || k) dx = -Math.min(330, innerWidth * 0.44) / 2; }
     else if (narrow()) { const h = (k ?? c)?.offsetHeight ?? 0; if (h) dy = -(h + 10) / 2; }
-    else dx = ((c ? 360 : 0) - (k ? 388 : 0)) / 2;
+    else dx = ((c ? 360 : 0) - (document.body.classList.contains('ai-open') ? 420 : k ? 388 : 0)) / 2;
     if (show) { dy = Math.min(dy, 0) - innerHeight * 0.08; if (document.getElementById('finale') && !narrow()) dx = -innerWidth * 0.12; }
   }
   world.shift(dx, dy);
 }
 addEventListener('resize', () => frameView());
+addEventListener('vp:chat', () => frameView());
 
 // ------------------------------------------------------------------ chrome (mobile-first: one bottom tab bar)
 function activeTab() {
@@ -273,7 +276,7 @@ const lens = new Lens({
   world, campus, context, ground, narrow, morning: MORNING, evening: EVENING,
   home: (fly) => resetCampus(fly), panel: () => { if (entered) renderCtx(); }, tabs: () => renderTabs(), openPanel: (v) => setCtxOpen(v),
   setHour: (h) => setHour(h), hint, frame: () => frameView(), sync: () => syncHash(),
-  light: (h) => { const o = { h: world.hour }; gsap.to(o, { h, duration: 1.4, ease: 'power2.inOut', onUpdate: () => setHour(o.h) }); },
+  light: (h) => glideHour(h, 1.4),
   ar: () => void openAR(),
   back: (u) => { S.tower = null; S.floor = null; selectUnit(u.id); },
 });
@@ -310,13 +313,20 @@ function renderDock() {
     return;
   }
   $('#dayNight').onclick = () => {
-    const target = world.night > 0.5 ? MORNING : EVENING;
-    const o = { h: world.hour };
-    gsap.to(o, { h: target, duration: 2.6, ease: 'power2.inOut', onUpdate: () => setHour(o.h, false), onComplete: () => renderDock() });
+    glideHour((hourTo ?? world.hour) > 18.4 ? MORNING : EVENING, 2.6);
   };
   $('#resetCam').onclick = () => { stopTour(); if (S.mode === 'interior') { if (walk.active) walk.place('door'); else interior.overview(); } else if (S.mode === 'balcony') closeOverlayMode(); else if (lens.active) lens.open(lens.active); else goCampus(); };
   $('#helpBtn').onclick = () => { closeModal(); showGuide(); };
   d.classList.toggle('hidden', S.mode === 'balcony');
+}
+/** one clock: a new time of day always replaces the one still on its way, so day and night never fight */
+let hourTo: number | null = null;
+const hourTw = { h: 0 };
+function glideHour(h: number, dur = 2.6) {
+  gsap.killTweensOf(hourTw);
+  hourTo = h; hourTw.h = world.hour;
+  if (Math.abs(world.hour - h) < 0.02) { hourTo = null; return; }
+  gsap.to(hourTw, { h, duration: dur, ease: 'power2.inOut', onUpdate: () => setHour(hourTw.h), onComplete: () => { hourTo = null; renderDock(); } });
 }
 function setHour(h: number, rerender = true) {
   world.setHour(h);
@@ -653,6 +663,7 @@ async function openWalk(at: 'door' | 'balcony' = 'door') {
   S.mode = 'interior';
   renderAll();
   world.paused = true;      // the photographs cover the whole screen: nothing to draw behind them
+  if (TIER < 2) release(world.scene);
   syncHash();
   await photoWalk.open(at);
   syncHash();
@@ -663,6 +674,7 @@ async function open3DWalk(at: 'door' | 'balcony' = 'door') {
   closeModal();
   S.mode = 'interior';
   renderAll();
+  if (TIER < 2) release(world.scene);
   await walk.open(undefined, at);
   syncHash();
 }
@@ -995,17 +1007,43 @@ function pick(x: number, y: number): { unit?: string; tower?: string } | null {
   const h = ray.intersectObjects(campus.towerPick, false)[0];
   return h ? { tower: h.object.userData.tower } : null;
 }
+/** is anything open that Back (or Esc) should close before leaving the page? */
+const guideOpen = () => !$('#guide').classList.contains('hidden');
+const deep = () => entered && (!!document.querySelector('.lightbox, #consoleWrap, #tourCard, #ai:not(.hidden)') || $('#modal').classList.contains('on') || guideOpen() || S.mode !== 'campus' || !!S.tower || !!lens.active || !!lens.view || touring || (IS_MOBILE && ctxOpen));
+/** undo the last thing that was opened; false when there is nothing left to undo */
+function stepBack() {
+  const lb = document.querySelector('.lightbox');
+  if (lb) lb.remove();
+  else if (document.getElementById('consoleWrap')) sales_closeConsole();
+  else if (document.querySelector('#ai:not(.hidden)')) document.querySelector<HTMLElement>('#ai:not(.hidden) .x')?.click();
+  else if ($('#modal').classList.contains('on')) closeModal();
+  else if (guideOpen()) { $('#guide').classList.add('hidden'); safeSet('vp-guided', '1'); }
+  else if (document.getElementById('tourCard')) document.getElementById('tcX')?.click();
+  else if (touring) stopTour();
+  else if (lens.view) lens.leaveView();
+  else if (S.mode === 'balcony' || S.mode === 'interior') closeOverlayMode();
+  else if (lens.active) goCampus();
+  else if (S.unit && S.tower) selectTower(S.tower, S.floor);
+  else if (S.tower) goCampus();
+  else if (IS_MOBILE && ctxOpen) setCtxOpen(false);
+  else return false;
+  return true;
+}
+// The phone's Back button closes what is open, one step at a time, instead of throwing the visitor out of the site.
+let quietPop = false;
+setInterval(() => {
+  const inside = !!(history.state as { vp?: number } | null)?.vp;
+  if (deep() && !inside) history.pushState({ vp: 1 }, '', location.href);
+  else if (!deep() && inside && entered && !opener) { quietPop = true; history.back(); }
+}, 350);
+addEventListener('popstate', () => {
+  if (quietPop) { quietPop = false; syncHash(); return; }
+  if (!entered || opener) return;
+  if (stepBack()) syncHash(); else if (location.hash.length > 2) route();
+});
+
 addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') {
-    const lb = document.querySelector('.lightbox');
-    if (lb) lb.remove();
-    else if ($('#modal').classList.contains('on')) closeModal();
-    else if (photoWalk.active || walk.active) return;      // the walkthrough handles its own keys
-    else if (S.mode === 'balcony' || S.mode === 'interior') closeOverlayMode();
-    else if (lens.active) goCampus();
-    else if (S.unit && S.tower) selectTower(S.tower, S.floor);
-    else if (S.tower) goCampus();
-  }
+  if (e.key === 'Escape' && !photoWalk.active && !walk.active) stepBack();      // the walkthroughs handle their own keys
   if (S.tower && S.floor && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && (S.mode === 'tower' || S.mode === 'unit') && !(e.target as HTMLElement)?.closest?.('input,select,textarea') && !$('#modal').classList.contains('on')) {
     e.preventDefault();
     selectFloor(THREE.MathUtils.clamp(S.floor + (e.key === 'ArrowUp' ? 1 : -1), 1, NF));
@@ -1107,11 +1145,11 @@ const reraHtml = () => `<div class="rera">${icon('shield')}<div><small>${tx('Guj
 /** the project as a model on your own table: the phone opens it in augmented reality */
 async function openAR() {
   const url = new URL('ar.html', location.href.replace(/[?#].*/, '')).href + `?l=${getLang()}`;
-  if (IS_MOBILE) { location.href = url; return; }
+  if (IS_MOBILE) { if (location.hash.startsWith('#/ar')) history.replaceState(history.state, '', '#/'); location.href = url; return; }
   const QR = (await import('qrcode')).default;
   const qr = await QR.toDataURL(url, { margin: 1, width: 440, color: { dark: '#0b2340', light: '#ffffff' } });
   openModal(`<h2>${tx('On your own table', 'તમારા ટેબલ પર', 'आपकी अपनी टेबल पर')}</h2>
-    <div class="ar-m"><img class="ar-p" src="./ar/poster.webp" alt="${L(PROJECT_NAME)}"><div class="ar-q"><img src="${qr}" width="220" height="220" alt="QR"><b>${tx('Scan with your phone', 'ફોનથી સ્કેન કરો', 'फ़ोन से स्कैन करें')}</b>
+    <div class="ar-m"><a class="ar-p" href="${url}" aria-label="${tx('Turn the model here', 'અહીં મોડેલ ફેરવો', 'यहाँ मॉडल घुमाएँ')}"><img src="./ar/poster.webp" alt="${L(PROJECT_NAME)}"><span class="btn primary">${tx('Turn the model here', 'અહીં મોડેલ ફેરવો', 'यहाँ मॉडल घुमाएँ')}</span></a><div class="ar-q"><img src="${qr}" width="220" height="220" alt="QR"><b>${tx('Scan with your phone', 'ફોનથી સ્કેન કરો', 'फ़ोन से स्कैन करें')}</b>
     <p>${tx('Point the phone at a table. The whole project stands there and you can walk around it.', 'ફોન ટેબલ તરફ રાખો. આખો પ્રોજેક્ટ ત્યાં ઊભો દેખાશે, ચારે બાજુ ફરીને જુઓ.', 'फ़ोन को टेबल की ओर रखें। पूरा प्रोजेक्ट वहाँ खड़ा दिखेगा, चारों ओर घूमकर देखें।')}</p></div></div>
     <p class="note">${tx('Works in Chrome on most Android phones and Safari on iPhone.', 'મોટા ભાગના Android ફોનમાં Chrome અને iPhone માં Safari પર ચાલે છે.', 'ज़्यादातर Android फ़ोन में Chrome और iPhone में Safari पर चलता है।')}</p>`);
 }
@@ -1320,7 +1358,7 @@ function syncHash() {
   if (S.mode === 'balcony') h = tourAt === 'balcony' ? '#/balcony' : `#/balcony/${tourAt}`;
   h = lens.hash() || h;
   if (S.mode === 'interior') h = (walk.active || photoWalk.active || !S.unit) ? '#/walk' : h + '/interior';
-  if (location.hash !== h) history.replaceState(null, '', h);
+  if (location.hash !== h) history.replaceState(history.state, '', h);
 }
 function route() {
   const p = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
@@ -1351,20 +1389,70 @@ function renderAll() {
 document.documentElement.lang = getLang();
 setHour(MORNING);
 renderAll();
+const SUN = new Map<string, number>();
+/** what the assistant can do on the site while it answers */
+function assistantAct(k: string, a?: string) {
+  const u = a ? UNIT_BY_ID.get(a) : undefined;
+  stopTour();
+  if (!['plan', 'cost', 'specs', 'gallery', 'homes', 'ar'].includes(k)) closeModal();
+  if (S.mode === 'balcony' || S.mode === 'interior') closeOverlayMode();
+  if (k === 'show' && u) { quitLens(); selectUnit(u.id); }
+  else if (k === 'view' && u) void lens.openView(u, 0);
+  else if (k === 'cost') openCost(u ?? UNITS.find((x) => x.status === 'available')!);
+  else if (k === 'place') lens.open('place', a);
+  else if (k === 'amen') lens.open('amen', a);
+  else if (k === 'sun') lens.open('sun');
+  else if (k === 'walk') void openWalk('door');
+  else if (k === 'photo14') void openBalconyView();
+  else if (k === 'plan') openPlan(UNITS.find((x) => x.type === a)!);
+  else if (k === 'plan3d') void openInterior(a as 'A');
+  else if (k === 'gallery') openGallery();
+  else if (k === 'specs') openSpecs();
+  else if (k === 'homes') openResidences();
+  else if (k === 'ar') void openAR();
+  else if (k === 'drone') { quitLens(); void droneTour(); }
+  else if (k === 'night' || k === 'day') glideHour(k === 'night' ? EVENING : MORNING, 2.6);
+  else if (k === 'call') location.href = `tel:${PROJECT.phone}`;
+  else if (k === 'wa') window.open(`https://wa.me/${PROJECT.phone.replace('+', '')}?text=${encodeURIComponent(a ?? '')}`, '_blank', 'noopener');
+  else if (k === 'bro') window.open(PROJECT.brochure, '_blank', 'noopener');
+  else if (k === 'url' && a) window.open(a, '_blank', 'noopener');
+}
 // ------------------------------------------------------------------ PinYourSite Sales OS (demo mode)
 initSales({
   S, selectUnit, selectTower: (tw, f) => selectTower(tw, f ?? null), goCampus, openModal, closeModal, toast,
   rerender: () => { refreshFloor(); renderCtx(); renderCard(); rebuildUnitLabels(); updateTowerLabelText(); if (orbit.active) syncPhoto(); },
   showHeat: (f) => campus.showHeat(f),
   isMobile: IS_MOBILE,
+  sun: (u) => [0, 1, 2].map((k) => { const id = u.id + k; let h = SUN.get(id); if (h === undefined) SUN.set(id, (h = sunHours(campus, u, k))); return h; }) as [number, number, number],
+  act: assistantAct,
   stage: {
     opening: () => { entered = true; return opening(); }, drone: () => { if (!touring) void droneTour(); }, stopDrone: stopTour,
     walk: (at) => openWalk(at), leave: () => { quitLens(); if (S.mode === 'interior' || S.mode === 'balcony') closeOverlayMode(); },
-    light: (night) => { const o = { h: world.hour }; const to = night ? EVENING : MORNING; if (Math.abs(o.h - to) > 0.1) gsap.to(o, { h: to, duration: 3, ease: 'power2.inOut', onUpdate: () => setHour(o.h) }); },
+    light: (night) => glideHour(night ? EVENING : MORNING, 3),
     lens: (id, sel) => lens.open(id, sel), heatSun: () => document.getElementById('snH')?.click(), view: (id, v) => lens.openView(UNIT_BY_ID.get(id)!, v), ar: () => openAR(),
     cost: (id) => openCost(UNIT_BY_ID.get(id)!), frame: () => frameView(),
   },
 });
 void sales;
-world.renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); toast(tx('Reloading the 3D view', '3D વ્યૂ ફરી લોડ થાય છે', '3D व्यू फिर लोड हो रहा है')); setTimeout(() => location.reload(), 1500); });
+
+// ------------------------------------------------------------------ when something goes wrong, the visitor keeps going
+function notice(title: string, text: string, button?: string, act?: () => void) {
+  let n = document.getElementById('notice'); if (!n) { n = document.createElement('div'); n.id = 'notice'; document.body.appendChild(n); }
+  n.innerHTML = `<div class="panel"><img src="./img/logo.png" alt=""><b>${title}</b><p>${text}</p>${button ? `<button class="btn primary big">${button}</button>` : '<i></i>'}</div>`;
+  n.querySelector('button')?.addEventListener('click', () => act?.());
+}
+/** the graphics card dropped the picture (too little memory, a driver restart, the laptop waking up): return to the same place, one step lighter */
+world.renderer.domElement.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault();
+  world.paused = true;
+  if (document.hidden) { document.addEventListener('visibilitychange', () => { if (!document.hidden) location.reload(); }); return; }
+  if (stepDown()) { notice(tx('One moment', 'એક ક્ષણ', 'एक क्षण'), tx('Tuning the 3D view for this device.', 'આ ડિવાઇસ માટે 3D વ્યૂ ગોઠવાય છે.', 'इस डिवाइस के लिए 3D व्यू तैयार हो रहा है।')); setTimeout(() => location.reload(), 900); }
+  else notice(tx('The 3D view stopped', '3D વ્યૂ અટકી ગયો', '3D व्यू रुक गया'), tx('Close other heavy apps or tabs, then open it again.', 'બીજી ભારે એપ કે ટેબ બંધ કરી ફરી ખોલો.', 'दूसरे भारी ऐप या टैब बंद करके फिर खोलें।'), tx('Open again', 'ફરી ખોલો', 'फिर खोलें'), () => location.reload());
+});
+/** a page left open while a newer version went live asks for files that no longer exist: fetch the new version, once */
+addEventListener('vite:preloadError', (e) => {
+  e.preventDefault();
+  if (safeGet('vp-fresh') === __BUILD__) { toast(tx('Could not load. Check the connection.', 'લોડ ન થયું. ઇન્ટરનેટ તપાસો.', 'लोड नहीं हुआ। इंटरनेट जाँचें।')); return; }
+  safeSet('vp-fresh', __BUILD__); location.reload();
+});
 (window as unknown as { vp: unknown }).vp = { gsap, lens, units: UNIT_BY_ID, walk, openWalk, world, campus, ground, context, trees, S, droneTour, stopTour, selectUnit, openBalconyView, openInterior, showGuide, goCampus, setHour, selectTower, selectFloor, photoWalk };

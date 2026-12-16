@@ -24,6 +24,8 @@ export interface SalesApi {
   rerender: () => void;
   showHeat: (colorOf: ((u: Unit) => number) | null) => void;
   isMobile: boolean;
+  act: (k: string, a?: string) => void;
+  sun: (u: Unit) => [number, number, number];
   stage: {
     opening(): Promise<void>; drone(): void; stopDrone(): void; walk(at: 'door' | 'balcony'): Promise<void>; leave(): void; light(night: boolean): void;
     cost(id: string): void; frame(): void;
@@ -286,7 +288,7 @@ async function openConsole(tab: 'overview' | 'inventory' | 'brokers' | 'leads' |
   consoleCtl = c as unknown as typeof consoleCtl;
   if (unit) c.show(tab, unit);
 }
-function closeConsole() { consoleCtl?.destroy(); consoleCtl = null; $('#consoleWrap')?.remove(); }
+export function closeConsole() { consoleCtl?.destroy(); consoleCtl = null; $('#consoleWrap')?.remove(); }
 let heatOn = false;
 function setHeat(on: boolean) {
   heatOn = on;
@@ -447,7 +449,7 @@ function nextStep(d: number) {
 // ------------------------------------------------------------------ boot
 export function initSales(a: SalesApi) {
   api = a;
-  AI.mountAssistant({ show: (id) => api.selectUnit(id), toast: (m) => api.toast(m) });
+  AI.mountAssistant({ act: api.act, toast: (m) => api.toast(m), sun: api.sun, open: () => (api.S.mode === 'unit' ? api.S.unit : null) });
   renderBar();
   renderTray();
   onLang(() => { renderBar(); renderTray(); AI.relabel(); if (heatOn) setHeat(true); if (step >= 0) renderStep(); });
@@ -465,6 +467,7 @@ export function initSales(a: SalesApi) {
     cancelAnimationFrame(pend);
     pend = requestAnimationFrame(() => { api.rerender(); renderBar(); if (heatOn) setHeat(true); });
   });
+  addEventListener('vp:lens', () => { if (heatOn) setHeat(false); });      // the sunlight study paints the flats itself
   if (EMBED) { document.body.classList.add('embed'); try { localStorage.setItem('vp-guided', '1'); } catch { /* private */ } }
   // deep links for pitches: #/console, ?tour=1, ?heat=1
   const qs = new URLSearchParams(location.search);

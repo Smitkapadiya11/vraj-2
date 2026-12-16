@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import raw from '../data/places.json';
-import { IS_MOBILE } from './World';
+import { Q, TIER } from '../quality';
 
 export interface Place { id: string; cat: 'edu' | 'road' | 'transit' | 'health' | 'fun' | 'shop'; x: number; z: number; n: [string, string, string]; note: string; km: number; min: number; r: number[] }
 export const PLACES = raw as unknown as Place[];
@@ -26,7 +26,7 @@ export class Region {
     if (this.map) return;
     const blank = new THREE.DataTexture(new Uint8Array(4), 1, 1); blank.needsUpdate = true;
     const tex = { value: blank as THREE.Texture };
-    new THREE.TextureLoader().load(`./map/${IS_MOBILE ? 'region_2k' : 'region_4k'}.webp?v=${__BUILD__}`, (t) => { t.colorSpace = THREE.NoColorSpace; t.anisotropy = 8; t.generateMipmaps = true; tex.value = t; this.done(); });
+    new THREE.TextureLoader().load(`./map/${Q.region}.webp?v=${__BUILD__}`, (t) => { t.colorSpace = THREE.NoColorSpace; t.anisotropy = 8; t.generateMipmaps = true; tex.value = t; this.done(); });
     const mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, depthTest: false, toneMapped: false, fog: false,
       uniforms: { uT: tex, uK: this.k, uN: this.night },
@@ -96,7 +96,7 @@ export class Region {
 
   /** fetch the city map ahead of time, so the first tap shows it at once */
   warm() { this.build(); }
-  show(on: boolean) { if (on) this.build(); this.group.visible = on; }
+  show(on: boolean) { if (on) this.build(); else if (TIER < 2 && this.map) (this.map.material as THREE.ShaderMaterial).uniforms.uT.value.dispose(); this.group.visible = on; }
   set opacity(v: number) { this.k.value = v; }
   get opacity() { return this.k.value; }
   setNight(n: number) { this.night.value = n; }

@@ -178,6 +178,8 @@ export function setLang(l: Lang) {
   document.documentElement.lang = l;
   listeners.forEach((f) => f());
 }
+/** build something in another language than the interface (an answer follows the language of the question) */
+export function withLang<T>(l: Lang, f: () => T): T { const was = lang; lang = l; try { return f(); } finally { lang = was; } }
 export function onLang(f: () => void) { listeners.push(f); }
 export type Key = keyof typeof D;
 /** one-off strings next to where they are used: tx(English, ગુજરાતી, हिन्दी) */

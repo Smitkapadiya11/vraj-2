@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import gsap from 'gsap';
 import type { World } from './World';
 import { IS_MOBILE } from './World';
+import { fit } from './tex';
+import { TIER } from '../quality';
+const PANO = [2048, 3072, 6144][TIER];      // widest 360° picture this device should hold
 
 /**
  * Real-photo balcony viewer: a stitched site panorama (or single photo) wrapped on the inside of a
@@ -74,7 +77,8 @@ export class RealView {
     this.world.overrideResize = (w, h) => { this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.clamp(); };
     this.camera.aspect = innerWidth / innerHeight;
     const tex = await new Promise<THREE.Texture | null>((res) => this.loader.load(src, res, undefined, () => res(null)));
-    if (!tex || !this.active) { this.onLoad?.(false); return; }
+    if (!tex || !this.active) { tex?.dispose(); this.onLoad?.(false); return; }
+    fit(tex, PANO);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 8;
     if (this.full) return this.openSphere(tex);
@@ -145,9 +149,12 @@ export class RealView {
     let p = this.texCache.get(src);
     if (!p) {
       p = new Promise<THREE.Texture | null>((res) => this.loader.load(src, (t) => {
-        t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; res(t);
+        fit(t, Math.min(4096, PANO)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; res(t);
       }, undefined, () => res(null)));
       this.texCache.set(src, p);
+      // keep only the last few rooms: each full picture weighs 30 to 45 MB on the graphics card
+      const full = [...this.texCache.keys()].filter((k) => !k.includes('/t/'));
+      for (const k of full.slice(0, Math.max(0, full.length - [2, 3, 5][TIER]))) { const old = this.texCache.get(k)!; if (k === src || k === this.tour?.nodes[this.tour.cur]?.src) continue; this.texCache.delete(k); void old.then((t) => { if ((this.mesh?.material as THREE.MeshBasicMaterial | undefined)?.map !== t) t?.dispose(); }); }
     }
     return p;
   }
@@ -212,7 +219,7 @@ export class RealView {
     if (!n) return;
     // neighbours' previews first (instant moves), then their full images in the background
     n.hs.forEach((h) => { const nn = this.tour!.nodes[h.to]; if (nn) this.tex(nn.thumb); });
-    setTimeout(() => n.hs.forEach((h) => { const nn = this.tour?.nodes[h.to]; if (nn) this.tex(nn.src); }), 1500);
+    if (TIER === 2) setTimeout(() => n.hs.slice(0, 2).forEach((h) => { const nn = this.tour?.nodes[h.to]; if (nn && this.tour?.cur === id) this.tex(nn.src); }), 1500);
   }
 
   /** walk to another node: turn toward it, push in, cross-fade; all nodes share one orientation so the view stays continuous */
@@ -232,13 +239,14 @@ export class RealView {
     this.tour.cur = id;
     this.hsLayer.innerHTML = '';
     const tex = (await Promise.race([this.tex(n.src), new Promise<null>((r) => setTimeout(() => r(null), 120))])) || (await this.tex(n.thumb));
-    if (!tex || !this.active) { this.moving = false; return; }
+    if (!tex || !this.active || !this.tour) { this.moving = false; return; }
     const next = this.sphere(tex, 0);
     next.renderOrder = 1;
     this.scene.add(next);
     const f0 = this.tFov;
     this.tFov = Math.max(40, f0 - 18);
     await new Promise<void>((res) => gsap.to(next.material as THREE.MeshBasicMaterial, { opacity: 1, duration: 0.7, ease: 'power2.inOut', onComplete: () => res() }));
+    if (!this.active || !this.tour) { this.scene.remove(next); this.moving = false; return; }
     (next.material as THREE.MeshBasicMaterial).transparent = false;
     next.renderOrder = 0;
     this.setMesh(next);
@@ -290,6 +298,10 @@ export class RealView {
   }
 
   close() {
+    // hand everything back: these are the largest pictures on the site
+    if (this.mesh) { const m = this.mesh.material as THREE.MeshBasicMaterial; this.scene.remove(this.mesh); this.mesh.geometry.dispose(); m.map?.dispose(); m.dispose(); this.mesh = undefined; }
+    this.texCache.forEach((p) => void p.then((t) => t?.dispose())); this.texCache.clear();
+    this.moving = false;
     this.tour = undefined;
     this.hsLayer.innerHTML = '';
     this.hsEls = [];

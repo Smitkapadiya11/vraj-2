@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { leafMaterial, plant } from './Flora';
+import { Q } from '../quality';
 import data from '../data/trees.json';
 
 /**
@@ -58,7 +59,8 @@ export class Trees {
   group = new THREE.Group();
   count = 0;
 
-  constructor(mobile: boolean) {
+  constructor() {
+    const mobile = Q.flora < 2;
     const mat = leafMaterial();
     const KIND = { r: 'shade', b: 'bush', t: 'column' } as const;
     for (const s of ['r', 'b', 't'] as const) {

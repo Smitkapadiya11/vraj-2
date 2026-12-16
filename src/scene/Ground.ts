@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { Q } from '../quality';
+import { tex, fit } from './tex';
 import { SITE } from '../data/project';
 
 /**
@@ -49,20 +51,15 @@ export class Ground {
     base.position.y = -0.7;
     base.receiveShadow = true;
     this.group.add(base, this.map); this.base = base;
-    this.farMesh = this.tile(`./map/far_2k.webp?v=${__BUILD__}`, 4096, -0.45, false);
-    this.nearMesh = this.tile(`./map/${mobile ? 'near_2k' : 'near_4k'}.webp?v=${__BUILD__}`, 1200, -0.15, true);
+    this.farMesh = this.tile(`./map/far_2k.webp?v=${__BUILD__}`, 4096, -0.45, false, Q.far);
+    this.nearMesh = this.tile(`./map/${Q.near}.webp?v=${__BUILD__}`, 1200, -0.15, true);
   }
 
-  private grainTex?: THREE.Texture;
-  private grain(done: () => void) {
-    if (!this.grainTex) { const t = this.loader.load(`./tex/lawn.jpg?v=${__BUILD__}`, done); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = this.anisotropy; this.grainTex = t; }
-    return this.grainTex;
-  }
-  private tile(url: string, size: number, y: number, shadows: boolean) {
+  private tile(url: string, size: number, y: number, shadows: boolean, max = 4096) {
     const mat = new THREE.MeshStandardMaterial({ color: HAZE, roughness: 1, metalness: 0 });
     // the neighbourhood is the stage, not the star: calm its colours so the towers carry the picture,
     // and break up the flat map fills with a little ground texture
-    const grain = { value: this.grain(() => this.onReady?.()) };
+    const grain = { value: tex('lawn', 3) };
     mat.onBeforeCompile = (sh) => {
       sh.uniforms.uGrain = grain; sh.uniforms.uIsle = this.isle;
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vG;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvG = position.xz;');
@@ -91,10 +88,11 @@ export class Ground {
     m.position.y = y;
     m.receiveShadow = shadows;
     this.map.add(m);
-    this.loader.load(url, (tex) => {
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.anisotropy = this.anisotropy;
-      mat.map = tex; mat.color.set(0xffffff); mat.needsUpdate = true;
+    this.loader.load(url, (pic) => {
+      fit(pic, max);
+      pic.colorSpace = THREE.SRGBColorSpace;
+      pic.anisotropy = this.anisotropy;
+      mat.map = pic; mat.color.set(0xffffff); mat.needsUpdate = true;
       this.loaded++; this.onReady?.();
     }, undefined, () => { this.failed++; });
     return m;

@@ -33,22 +33,8 @@ const FLAT: Record<string, { c: string; rough: number; metal?: number }> = {
   kerb: { c: '#C9C6BE', rough: 0.85 },
   ceiling: { c: '#EEECE7', rough: 0.95 },
 };
-const texLoader = new THREE.TextureLoader();
-const texCache = new Map<string, THREE.Texture>();
-let onTexture: (() => void) | undefined;
-function tex(f: string, m: number, anis: number, color = true) {
-  const k = f + m;
-  if (!texCache.has(k)) {
-    const t = texLoader.load(`./tex/${f}.jpg?v=${__BUILD__}`, () => onTexture?.());
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-    t.repeat.set(1 / m, 1 / m);
-    t.anisotropy = anis;
-    texCache.set(k, t);
-  }
-  return texCache.get(k)!;
-}
 import { IS_MOBILE, type World } from './World';
+import { tex, relief, onTexture } from './tex';
 
 export const loader = new GLTFLoader();
 loader.setMeshoptDecoder(MeshoptDecoder);
@@ -79,7 +65,7 @@ export class Campus {
     this.root.add(this.overlay);
     this.root.add(this.heat);
     world.scene.add(this.root);
-    onTexture = () => world.touch();
+    onTexture(() => world.touch());
   }
 
   async load(onProgress: (p: number) => void) {
@@ -123,10 +109,9 @@ export class Campus {
     const n = m.name;
     const tx = TEX[n];
     if (tx && !m.map) {
-      const anis = Math.min(8, this.world.renderer.capabilities.getMaxAnisotropy());
-      m.map = tex(tx.f, tx.m, anis);
-      if (tx.n) { m.normalMap = tex(tx.f + '_n', tx.m, anis, false); m.normalScale.set(tx.n, tx.n); }
-      if (tx.r) m.roughnessMap = tex(tx.f + '_r', tx.m, anis, false);
+      m.map = tex(tx.f, tx.m);
+      if (tx.n) { m.normalMap = relief(tx.f + '_n', tx.m); m.normalScale.set(tx.n, tx.n); }
+      if (tx.r) m.roughnessMap = relief(tx.f + '_r', tx.m);
       m.color.set(0xffffff);
       if (n === 'lawn') stripeLawn(m);
       m.roughness = tx.rough; m.metalness = tx.metal ?? 0;
@@ -307,7 +292,6 @@ export class Campus {
 
   private buildProps(scene: THREE.Object3D) {
     const dummy = new THREE.Object3D();
-    const anis = Math.min(8, this.world.renderer.capabilities.getMaxAnisotropy());
     onLeafTexture(() => this.world.shadows());
     const car = makeCar(); car.updateMatrixWorld(true);
     const onRoad = (p: { x: number }) => p.x > 45.5;                       // everything on the road itself now belongs to Street.ts
@@ -350,7 +334,7 @@ export class Campus {
         if (kind === 'car') this.carMeshes.push(im);
       });
     }
-    this.street = new Street(car, scene.getObjectByName('lamp')!, (m) => this.tuneMaterial(m), (f, m, c = true) => tex(f, m, anis, c));
+    this.street = new Street(car, scene.getObjectByName('lamp')!, (m) => this.tuneMaterial(m));
     this.root.add(this.street.group);
     this.world.onTick((dt) => { breeze.value += dt; this.street!.step(dt); this.garden?.tick(dt); });
     // a handful of real point lights near the entrance for night mood

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { leafMaterial, plant, hedgeGeometry } from './Flora';
 import { IS_MOBILE } from './World';
+import { tex, relief } from './tex';
 
 /**
  * The 100 ft road exactly as it stands today (Street View, Dec 2025): two carriageways, a planted median with
@@ -73,18 +74,18 @@ export class Street {
   lampHeads: THREE.MeshStandardMaterial;
 
   /** car / lamp: the modelled props from props.glb */
-  constructor(car: THREE.Object3D, lamp: THREE.Object3D, tune: (m: THREE.MeshStandardMaterial) => void, tex: (f: string, m: number, color?: boolean) => THREE.Texture) {
+  constructor(car: THREE.Object3D, lamp: THREE.Object3D, tune: (m: THREE.MeshStandardMaterial) => void) {
     const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, ...o });
     const add = (g: THREE.BufferGeometry, m: THREE.Material, cast = false) => { const k = new THREE.Mesh(g, m); k.castShadow = cast; k.receiveShadow = true; this.group.add(k); return k; };
 
     // ---- surfaces
-    const asphalt = std({ map: tex('asphalt', 5), normalMap: tex('asphalt_n', 5, false), roughnessMap: tex('asphalt_r', 5, false), roughness: 1, color: 0xd9d4cc });
+    const asphalt = std({ map: tex('asphalt', 5), normalMap: relief('asphalt_n', 5), roughnessMap: relief('asphalt_r', 5), roughness: 1, color: 0xd9d4cc });
     add(ribbon([[-12.4, 0.02], [-1.15, 0.05]]), asphalt); add(ribbon([[1.15, 0.05], [12.4, 0.02]]), asphalt);
-    const pave = std({ map: tex('paver', 1.8), normalMap: tex('paver_n', 1.8, false), roughness: 1, color: 0xe9ded0 });
+    const pave = std({ map: tex('paver', 1.8), normalMap: relief('paver_n', 1.8), roughness: 1, color: 0xe9ded0 });
     add(ribbon([[-15, 0.14], [-12.6, 0.14], [-12.4, 0.12], [-12.4, 0]]), pave);
     add(ribbon([[12.4, 0], [12.4, 0.12], [12.6, 0.14], [13.4, 0.14], [13.4, 0.02]]), pave);
     // grass verge up to the hedge on the far side
-    add(ribbon([[13.4, 0.06], [19.5, 0.03]], LEN * 0.02, LEN), std({ map: tex('lawn', 3), normalMap: tex('lawn_n', 3, false), color: 0x9a9270 }));
+    add(ribbon([[13.4, 0.06], [19.5, 0.03]], LEN * 0.02, LEN), std({ map: tex('lawn', 3), normalMap: relief('lawn_n', 3), color: 0x9a9270 }));
     // ---- median: striped kerb, earth, ground cover
     const cv = document.createElement('canvas'); cv.width = 8; cv.height = 64; const c2 = cv.getContext('2d')!;
     c2.fillStyle = '#ecebe6'; c2.fillRect(0, 0, 8, 64); c2.fillStyle = '#23252a'; c2.fillRect(0, 0, 8, 32);

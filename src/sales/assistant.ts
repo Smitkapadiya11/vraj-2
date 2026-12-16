@@ -1,93 +1,18 @@
-// "Ask Vraj AI": a sales assistant that answers in English, Gujarati or Hindi from the project's own data.
-// DEMO: a rule-based understanding layer runs in the browser (no API key, instant). In production the same
-// panel calls an LLM with two tools, search_units(filters) and book_visit(unit, slot), so it can never invent
-// a price or a flat: every answer is still read from the inventory below.
-import { UNITS, UNIT_BY_ID, type Unit } from '../data/units';
-import { PROJECT } from '../data/project';
-import { L, TAG3, DIR3, NEARBY3, AMENITIES3 } from '../data/i18nContent';
-import { getLang, sqft, typ, locale } from '../ui/i18n';
+// "Ask Vraj": answers in Gujarati, Hindi or English, from the project's own data, and works the 3D site while it talks.
+// The understanding lives in brain.ts; this file is the chat panel, the visit booking and the microphone.
+import { type Unit } from '../data/units';
+import { PROJECT, PLAN_IMG } from '../data/project';
+import { L, TAG3 } from '../data/i18nContent';
+import { getLang, withLang, sqft, locale, tx, type Lang } from '../ui/i18n';
+import { hoursTxt } from '../ui/lens';
 import { icon } from '../ui/icons';
 import { sales, getRole, meBroker, viaBroker } from './store';
 import { emiFor, inr, lakhTxt } from './pricing';
 import { slotChoices } from './slots';
+import { think, starters, type Act, type Ctx } from './brain';
 
-type Lang = 'en' | 'gu' | 'hi';
-interface Q { maxL?: number; minL?: number; floor?: number; minF?: number; maxF?: number; dir?: Unit['facing']; tag?: string; tower?: string; type?: Unit['type'] }
-interface Hooks { show: (id: string) => void; toast: (m: string) => void }
-
-const DIG: Record<string, string> = {};
-'૦૧૨૩૪૫૬૭૮૯'.split('').forEach((c, i) => (DIG[c] = String(i)));
-'०१२३४५६७८९'.split('').forEach((c, i) => (DIG[c] = String(i)));
-const norm = (s: string) => s.replace(/[૦-૯०-९]/g, (c) => DIG[c]).toLowerCase();
-const langOf = (s: string): Lang => (/[઀-૿]/.test(s) ? 'gu' : /[ऀ-ॿ]/.test(s) ? 'hi' : (getLang() as Lang));
+interface Hooks { act: (k: string, a?: string) => void; toast: (m: string) => void; sun: (u: Unit) => [number, number, number]; open: () => string | null }
 const tr = (l: Lang, en: string, gu: string, hi: string) => (l === 'gu' ? gu : l === 'hi' ? hi : en);
-
-export function parse(raw: string): Q {
-  const s = norm(raw);
-  const q: Q = {};
-  const money = s.match(/(\d+(?:\.\d+)?)\s*(?:l\b|lac|lakh|lakhs|લાખ|लाख)/);
-  if (money) {
-    const v = +money[1];
-    if (/(above|over|more than|thi vadhu|થી વધુ|से ज़्यादा|से ज्यादा|upar|ઉપર|ऊपर)\s*$/.test(s.slice(0, money.index).trim()) || /^\s*(?:thi vadhu|થી વધુ|से ज़्यादा|से ज्यादा|\+)/.test(s.slice(money.index! + money[0].length))) q.minL = v;
-    else q.maxL = v;
-  }
-  const fl = s.match(/(\d{1,2})\s*(?:st|nd|rd|th)?\s*(?:floor|માળ|मंज़िल|मंजिल|माला|mal)/) || s.match(/(?:floor|માળ|मंज़िल|मंजिल)\s*(\d{1,2})/);
-  if (fl) {
-    const f = +fl[1];
-    const after = s.slice(fl.index! + fl[0].length);
-    if (/^\s*(?:\+|or above|and above|above|upar|thi upar|થી ઉપર|ઉપર|के ऊपर|से ऊपर|ऊपर|ya upar)/.test(after) || /(above|upar|ઉપર|ऊपर)\s*$/.test(s.slice(0, fl.index))) q.minF = f;
-    else if (/^\s*(?:or below|below|niche|નીચે|से नीचे|नीचे)/.test(after)) q.maxF = f;
-    else q.floor = f;
-  }
-  if (!fl) {
-    if (/(high|upper|top) floor|uncha|ઊંચ|ઉંચ|ऊंच|ऊँच|upar ka|upar wala/.test(s)) q.minF = 10;
-    else if (/low floor|lower floor|niche|નીચ|नीचे|ground/.test(s)) q.maxF = 5;
-  }
-  if (/east|purv|પૂર્વ|पूर्व/.test(s)) q.dir = 'E';
-  else if (/west|paschim|પશ્ચિમ|पश्चिम/.test(s)) q.dir = 'W';
-  else if (/north|uttar|ઉત્તર|उत्तर/.test(s)) q.dir = 'N';
-  else if (/south|dakshin|દક્ષિણ|दक्षिण/.test(s)) q.dir = 'S';
-  if (/garden|gardan|ગાર્ડન|गार्डन|bagicha|બગીચ|बगीच/.test(s)) q.tag = 'Garden';
-  else if (/road|રોડ|रोड|sadak|સડક|सड़क/.test(s)) q.tag = 'Road facing';
-  else if (/open side|khullu|ખુલ્લ|खुल/.test(s)) q.tag = 'Open side facing';
-  const tw = s.match(/(?:tower|ટાવર|टावर)\s*-?\s*([a-f])\b/) || s.match(/\b([a-f])\s*(?:tower|ટાવર|टावर)/);
-  if (tw) q.tower = tw[1].toUpperCase();
-  const ty = s.match(/type\s*-?\s*([abc])\b/);
-  if (ty) q.type = ty[1].toUpperCase() as Unit['type'];
-  return q;
-}
-
-function matches(u: Unit, q: Q, relax = 0) {
-  const p = sales.price(u.id);
-  if (u.status !== 'available') return false;
-  if (q.maxL && p > q.maxL + (relax >= 3 ? 1.5 : 0)) return false;
-  if (q.minL && p < q.minL) return false;
-  if (relax < 2) {
-    if (q.floor && u.floor !== q.floor) return false;
-    if (q.minF && u.floor < q.minF) return false;
-    if (q.maxF && u.floor > q.maxF) return false;
-  }
-  if (relax < 1) {
-    if (q.dir && u.facing !== q.dir) return false;
-    if (q.tag && !u.tag.startsWith(q.tag)) return false;
-  }
-  if (q.tower && u.tower !== q.tower && relax < 3) return false;
-  if (q.type && u.type !== q.type && relax < 3) return false;
-  return true;
-}
-export function search(q: Q) {
-  for (let relax = 0; relax <= 3; relax++) {
-    const list = UNITS.filter((u) => matches(u, q, relax));
-    if (list.length) {
-      const hasF = q.floor || q.minF || q.maxF;
-      list.sort((a, b) => (q.maxL ? sales.price(b.id) - sales.price(a.id) : 0) || (hasF ? 0 : b.floor - a.floor) || sales.price(a.id) - sales.price(b.id));
-      return { list, relax };
-    }
-  }
-  return { list: [] as Unit[], relax: 9 };
-}
-
-const qEmpty = (q: Q) => !Object.keys(q).length;
 
 // ------------------------------------------------------------------ chat UI
 let root: HTMLElement | null = null;
@@ -130,23 +55,22 @@ export function toggle(on?: boolean) {
   if (!root) return;
   const show = on ?? root.classList.contains('hidden');
   root.classList.toggle('hidden', !show);
-  document.body.classList.toggle('ai-open', show);
+  document.body.classList.toggle('ai-open', show); dispatchEvent(new Event('vp:chat'));
   if (show && matchMedia('(pointer: fine)').matches && !document.body.classList.contains('presenting')) setTimeout(() => root!.querySelector<HTMLInputElement>('#aiQ')?.focus(), 50);
 }
 
 function greet() {
   const l = getLang() as Lang;
-  bot(tr(l, 'Namaste! Tell me your budget, floor or facing and I will find the right flat, show it in 3D and book a site visit.',
-    'નમસ્તે! તમારું બજેટ, માળ કે ફેસિંગ કહો. હું યોગ્ય ફ્લેટ શોધી, 3Dમાં બતાવી, સાઇટ વિઝિટ બુક કરીશ.',
-    'नमस्ते! अपना बजट, मंज़िल या फेसिंग बताइए। मैं सही फ्लैट ढूँढकर 3D में दिखाऊँगा और साइट विज़िट बुक करूँगा।'));
+  ctx.q = {}; ctx.list = []; ctx.unit = undefined;
+  bot(tr(l, 'Namaste! Ask in your own words: a budget, a floor, the metro, sunlight, the EMI. I will show it in 3D.',
+    'નમસ્તે! તમારી ભાષામાં પૂછો: બજેટ, માળ, મેટ્રો, તડકો કે હપ્તો. હું 3Dમાં બતાવીશ.',
+    'नमस्ते! अपनी भाषा में पूछिए: बजट, मंज़िल, मेट्रो, धूप या किस्त। मैं 3D में दिखाऊँगा।'));
   suggestions();
 }
 function suggestions(list?: string[]) {
   const el = root!.querySelector('#aiSug')!;
-  const l = getLang() as Lang;
-  const s = list ?? (l === 'gu' ? ['ગાર્ડન ફેસિંગ, 9 માળ ઉપર, 36 લાખ સુધી', 'પૂર્વ દિશા, 35 લાખ સુધી', '35 લાખનો હપ્તો કેટલો?', 'સાઇટ વિઝિટ બુક કરો', 'પ્રોજેક્ટ ક્યાં છે?']
-    : l === 'hi' ? ['गार्डन फेसिंग, 9 मंज़िल के ऊपर, 36 लाख तक', 'पूर्व दिशा, 35 लाख तक', '35 लाख की किस्त कितनी?', 'साइट विज़िट बुक करें', 'प्रोजेक्ट कहाँ है?']
-    : ['Garden facing, above 9th floor, under 36 lakh', 'East facing under 35 lakh', 'EMI for 35 lakh', 'Book a site visit', 'Where is the project?']);
+  const s = list ?? starters();
+  el.classList.toggle('first', !list && !root!.querySelector('.msg.me'));
   el.innerHTML = s.map((x) => `<button class="chip">${x}</button>`).join('');
   el.querySelectorAll<HTMLElement>('button').forEach((b) => (b.onclick = () => ask(b.textContent!)));
 }
@@ -163,80 +87,54 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 function bot(html: string) { return add('bot', html); }
 
 function unitRow(u: Unit, l: Lang) {
-  const p = sales.price(u.id);
-  return `<div class="ai-unit" data-u="${u.id}">
-    <div><b>${u.id}</b> <span class="muted">${tr(l, 'Floor', 'માળ', 'मंज़िल')} ${u.floor}, ${typ(u.type)}</span><br>
-    <small>${L(TAG3[u.tag])}, ${sqft(u.roomArea)}</small><br>
-    <small><b>${lakhTxt(p)}</b>, EMI ${inr(emiFor(p))}</small></div>
-    <div class="ai-acts"><button class="btn sm" data-a="show">${tr(l, 'Show in 3D', '3Dમાં જુઓ', '3D में देखें')}</button><button class="btn sm primary" data-a="visit">${tr(l, 'Book visit', 'વિઝિટ બુક', 'विज़िट बुक')}</button></div>
-  </div>`;
-}
-function bindUnits(el: HTMLElement) {
-  el.querySelectorAll<HTMLElement>('.ai-unit').forEach((r) => {
-    const id = r.dataset.u!;
-    r.querySelector<HTMLElement>('[data-a=show]')!.onclick = () => { hooks.show(id); if (innerWidth < 860) toggle(false); };
-    r.querySelector<HTMLElement>('[data-a=visit]')!.onclick = () => startVisit(id);
-  });
+  return withLang(l, () => {
+    const p = sales.price(u.id), sun = hooks.sun(u)[0];
+    return `<div class="ai-unit" data-u="${u.id}"><img src="${PLAN_IMG[u.type]}" alt="" loading="lazy">
+    <div><b>${u.id}</b> <span>${tx('floor', 'માળ', 'मंज़िल')} ${u.floor}</span><strong>${lakhTxt(p)}</strong>
+    <small>${L(TAG3[u.tag])}, ${sqft(u.roomArea)}</small><small>EMI ${inr(emiFor(p))}, ${tx('winter sun', 'શિયાળુ તડકો', 'सर्दी की धूप')} ${hoursTxt(sun)}</small></div>
+    <div class="ai-acts"><button class="btn sm primary" data-a="show">${tx('Show in 3D', '3Dમાં જુઓ', '3D में देखें')}</button><button class="btn sm" data-a="view">${tx('Balcony view', 'બાલ્કની વ્યૂ', 'बालकनी व्यू')}</button><button class="btn sm" data-a="visit">${tx('Visit', 'વિઝિટ', 'विज़िट')}</button></div>
+  </div>`; });
 }
 
+const ctx: Ctx = { q: {}, list: [], at: 0 };
+let busy = 0;
+/** run something on the 3D site; on a phone the chat steps aside so the visitor can see it */
+function run(a: Act) {
+  if (a.k === 'visit') { startVisit(a.a); return; }
+  if (innerWidth < 900 && !['call', 'wa', 'url', 'bro'].includes(a.k)) toggle(false);
+  hooks.act(a.k, a.a);
+}
 export function ask(text: string) {
   add('me', esc(text));
   sales.log({ type: 'ai', who: 'ai', note: text.slice(0, 80), broker: viaBroker ?? undefined });
-  const l = langOf(text);
-  const s = norm(text);
-  setTimeout(() => answer(s, text, l), 380);
-}
-
-function answer(s: string, raw: string, l: Lang) {
-  const q = parse(raw);
-  if (/^(hi|hello|hey|namaste|kem cho|કેમ છો|નમસ્તે|नमस्ते|jay shree krishna|જય શ્રી કૃષ્ણ)\b/.test(s) && qEmpty(q)) { greet(); return; }
-  if (/visit|site|મુલાકાત|વિઝિટ|विज़िट|विजिट|देखने|jova|jovu|dekhna|book/.test(s) && !q.maxL && !q.tag && !q.dir) { startVisit(UNIT_BY_ID.has(raw.toUpperCase().match(/[A-F]-\d{3,4}/)?.[0] ?? '') ? raw.toUpperCase().match(/[A-F]-\d{3,4}/)![0] : undefined); return; }
-  if (/emi|હપ્ત|किस्त|loan|લોન|लोन|installment/.test(s)) {
-    const v = q.maxL ?? q.minL ?? 35;
-    bot(tr(l, `For a ${lakhTxt(v)} flat with an 80% home loan at 8.5% for 20 years, the EMI is about <b>${inr(emiFor(v))}</b> a month. Down payment ≈ ${lakhTxt(v * 0.2)} plus stamp duty and registration.`,
-      `${lakhTxt(v)}ના ફ્લેટ પર 80% હોમ લોન, 8.5% વ્યાજ, 20 વર્ષ માટે હપ્તો આશરે <b>${inr(emiFor(v))}</b> મહિને. ડાઉન પેમેન્ટ ≈ ${lakhTxt(v * 0.2)} + સ્ટેમ્પ ડ્યુટી અને રજીસ્ટ્રેશન.`,
-      `${lakhTxt(v)} के फ्लैट पर 80% होम लोन, 8.5% ब्याज, 20 साल के लिए EMI लगभग <b>${inr(emiFor(v))}</b> महीना। डाउन पेमेंट ≈ ${lakhTxt(v * 0.2)} + स्टांप ड्यूटी और रजिस्ट्रेशन।`));
-    return;
-  }
-  if (/where|location|address|kyan|ક્યાં|કયાં|સરનામ|कहाँ|कहां|पता|map|nearby|najik|નજીક|पास/.test(s) && qEmpty(q)) {
-    bot(`${l === 'gu' ? PROJECT.addressGu : PROJECT.address}<br><small>${NEARBY3.slice(0, 4).map((n) => L(n.t)).join(' · ')}</small><br><a class="btn sm" href="${PROJECT.mapsUrl}" target="_blank" rel="noopener">${icon('pin')}${tr(l, 'Directions', 'રસ્તો', 'रास्ता')}</a>`);
-    return;
-  }
-  if (/amenit|સુવિધ|सुविध|facility|facilities|parking|પાર્કિંગ|पार्किंग|lift|security|cctv/.test(s) && qEmpty(q)) {
-    bot(AMENITIES3.map((a) => L(a.t)).join(' · '));
-    return;
-  }
-  if (/how many|kitne|ketla|કેટલા|कितने|available\?|khali|ખાલી|खाली/.test(s) && qEmpty(q)) {
-    const n = UNITS.filter((u) => u.status === 'available').length;
-    bot(tr(l, `<b>${n}</b> of 336 homes are available right now (live).`, `અત્યારે 336માંથી <b>${n}</b> ફ્લેટ ઉપલબ્ધ છે (લાઇવ).`, `अभी 336 में से <b>${n}</b> फ्लैट उपलब्ध हैं (लाइव)।`));
-    return;
-  }
-  if (qEmpty(q) && !/price|rate|kimat|કિંમત|कीमत|bhav|ભાવ|भाव|cost|flat|ફ્લેટ|फ्लैट|bhk/.test(s)) {
-    bot(tr(l, 'I can help with budget, floor, facing (east / garden / road), EMI, location and site visits. Try one of these:',
-      'હું બજેટ, માળ, ફેસિંગ (પૂર્વ / ગાર્ડન / રોડ), હપ્તો, લોકેશન અને સાઇટ વિઝિટમાં મદદ કરી શકું. આમાંથી એક અજમાવો:',
-      'मैं बजट, मंज़िल, फेसिंग (पूर्व / गार्डन / रोड), EMI, लोकेशन और साइट विज़िट में मदद कर सकता हूँ। इनमें से एक आज़माइए:'));
-    suggestions();
-    return;
-  }
-  const { list, relax } = search(q);
-  if (!list.length) { bot(tr(l, 'Nothing available matches that right now. Shall I book a call with the sales team?', 'અત્યારે આવો કોઈ ફ્લેટ ઉપલબ્ધ નથી. સેલ્સ ટીમ સાથે કૉલ બુક કરું?', 'अभी ऐसा कोई फ्लैट उपलब्ध नहीं है। सेल्स टीम से कॉल बुक करूँ?')); return; }
-  const top = list.slice(0, 3);
-  const lowest = Math.min(...list.map((u) => sales.price(u.id)));
-  const head = relax === 0
-    ? tr(l, `I found <b>${list.length}</b> available homes that match (from ${lakhTxt(lowest)}). Best ${top.length}:`, `તમારી જરૂરિયાત મુજબ <b>${list.length}</b> ફ્લેટ ઉપલબ્ધ છે (${lakhTxt(lowest)}થી). ટોચના ${top.length}:`, `आपकी ज़रूरत के हिसाब से <b>${list.length}</b> फ्लैट उपलब्ध हैं (${lakhTxt(lowest)} से)। सबसे अच्छे ${top.length}:`)
-    : tr(l, 'No exact match right now. These are the closest available:', 'અત્યારે બરાબર મેળ નથી. સૌથી નજીકના ઉપલબ્ધ વિકલ્પ:', 'अभी बिल्कुल मेल नहीं मिला। सबसे नज़दीकी उपलब्ध विकल्प:');
-  const el = bot(`${head}${top.map((u) => unitRow(u, l)).join('')}`);
-  bindUnits(el);
-  hooks.show(top[0].id);
-  suggestions(l === 'gu' ? ['સૌથી સસ્તો બતાવો', '12 માળ ઉપર', 'વિઝિટ બુક કરો', 'હપ્તો કેટલો?'] : l === 'hi' ? ['सबसे सस्ता दिखाइए', '12 मंज़िल के ऊपर', 'विज़िट बुक करें', 'EMI कितनी?'] : ['Cheapest one', 'Above 12th floor', 'Book a site visit', 'EMI for 34 lakh']);
+  const id = ++busy, wait = add('bot think', '<i></i><i></i><i></i>');
+  setTimeout(() => {
+    wait.remove();
+    if (!root) return;
+    ctx.sun = hooks.sun; ctx.open = hooks.open();
+    const r = think(text, ctx);
+    if (r.visit) { startVisit(r.visit.unit, r.lang); return; }
+    const acts = (r.acts ?? []).map((a, i) => `<button class="btn sm${a.main ? ' primary' : ''}" data-x="${i}">${icon(a.ic)}${a.label}</button>`).join('');
+    const el = bot(`${r.html}${(r.units ?? []).map((u) => unitRow(u, r.lang)).join('')}${acts ? `<div class="ai-acts">${acts}</div>` : ''}`);
+    el.lang = r.lang;
+    el.querySelectorAll<HTMLElement>('[data-x]').forEach((b) => (b.onclick = () => run(r.acts![+b.dataset.x!])));
+    el.querySelectorAll<HTMLElement>('.ai-unit').forEach((row) => row.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => (b.onclick = () => run({ k: b.dataset.a!, a: row.dataset.u!, ic: '', label: '' }))));
+    // long answers start at their first line, not their last
+    const log = root.querySelector<HTMLElement>('#aiLog')!; log.scrollTop = Math.min(log.scrollHeight, el.offsetTop - log.offsetTop - 60);
+    suggestions(r.sug ?? withLang(r.lang, starters));
+    // on a wide screen the 3D scene follows the conversation by itself
+    if (id === busy && innerWidth >= 900) { if (r.run) hooks.act(r.run.k, r.run.a); else if (r.units?.length && r.say) hooks.act('show', r.units[0].id); }
+    else if (r.run && ['drone', 'night', 'day'].includes(r.run.k)) run(r.run);
+  }, 420);
 }
 
 // ------------------------------------------------------------------ site visit booking inside the chat
-function startVisit(unit?: string) {
-  const l = getLang() as Lang;
+let visitLang: Lang = 'gu';
+function startVisit(unit?: string, lang?: Lang) {
+  const l = visitLang = lang ?? (getLang() as Lang);
   pendingVisit = { unit };
   const el = bot(`${tr(l, 'When would you like to visit the site', 'ક્યારે સાઇટ જોવા આવશો', 'साइट देखने कब आएँगे')}${unit ? ` (${unit})` : ''}?
-    <div class="slots">${slotChoices().map((c) => `<button class="chip" data-t="${c.t}">${c.label}</button>`).join('')}</div>`);
+    <div class="slots">${withLang(l, slotChoices).map((c) => `<button class="chip" data-t="${c.t}">${c.label}</button>`).join('')}</div>`);
   el.querySelectorAll<HTMLElement>('[data-t]').forEach((b) => (b.onclick = () => {
     el.querySelectorAll('.chip').forEach((x) => x.classList.remove('on')); b.classList.add('on');
     pendingVisit!.slot = +b.dataset.t!;
@@ -244,7 +142,7 @@ function startVisit(unit?: string) {
   }));
 }
 function askContact() {
-  const l = getLang() as Lang;
+  const l = visitLang;
   const el = bot(`${tr(l, 'Your name and mobile number:', 'તમારું નામ અને મોબાઇલ નંબર:', 'आपका नाम और मोबाइल नंबर:')}
     <form class="ai-contact"><input name="n" placeholder="${tr(l, 'Name', 'નામ', 'नाम')}" required><input name="p" inputmode="tel" placeholder="98XXXXXXXX" required pattern="[0-9+ ]{10,15}"><button class="btn primary sm">${tr(l, 'Confirm', 'કન્ફર્મ', 'कन्फ़र्म')}</button></form>`);
   el.querySelector<HTMLFormElement>('form')!.onsubmit = (e) => {

@@ -58,13 +58,15 @@ for (const r of ctxData as unknown as [number[], number][]) {
   const x = r[0].filter((_, i) => !(i % 2)), z = r[0].filter((_, i) => i % 2), b: Box = [Math.min(...x), Math.max(...x), Math.min(...z), Math.max(...z), r[1] + 1];
   if (Math.hypot((b[0] + b[1]) / 2, (b[2] + b[3]) / 2) < 420) BOXES.push(b);
 }
-function blocked(o: THREE.Vector3, d: THREE.Vector3) {
-  for (const b of BOXES) {
-    let t0 = 0, t1 = 1e6;
-    for (const [p, v, lo, hi] of [[o.x, d.x, b[0], b[1]], [o.y, d.y, 0, b[4]], [o.z, d.z, b[2], b[3]]]) {
-      const iv = 1 / (Math.abs(v) < 1e-6 ? 1e-6 : v), a = (lo - p) * iv, c = (hi - p) * iv;
-      t0 = Math.max(t0, Math.min(a, c)); t1 = Math.min(t1, Math.max(a, c));
-    }
+const BX = new Float64Array(BOXES.flat()), BN = BOXES.length;
+function blocked(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number) {
+  const ix = 1 / (Math.abs(dx) < 1e-6 ? 1e-6 : dx), iy = 1 / (Math.abs(dy) < 1e-6 ? 1e-6 : dy), iz = 1 / (Math.abs(dz) < 1e-6 ? 1e-6 : dz);
+  for (let i = 0; i < BN; i++) {
+    const k = i * 5;
+    let a = (BX[k] - ox) * ix, b = (BX[k + 1] - ox) * ix, t0 = a < b ? a : b, t1 = a < b ? b : a;
+    if (t0 < 0) t0 = 0; if (t0 >= t1) continue;
+    a = -oy * iy; b = (BX[k + 4] - oy) * iy; if (a > b) { const c = a; a = b; b = c; } if (a > t0) t0 = a; if (b < t1) t1 = b; if (t0 >= t1) continue;
+    a = (BX[k + 2] - oz) * iz; b = (BX[k + 3] - oz) * iz; if (a > b) { const c = a; a = b; b = c; } if (a > t0) t0 = a; if (b < t1) t1 = b;
     if (t0 < t1) return true;
   }
   return false;
@@ -74,13 +76,15 @@ export const SEASONS = [
 ];
 const dayOf = (s: number) => new Date(Date.UTC(new Date().getFullYear(), SEASONS[s].m, SEASONS[s].d));
 const sunDir = (h: number, day: Date) => { const p = sunPosition(istDate(h, day), SITE.geo.lat, SITE.geo.lng); return { alt: p.altitude, v: new THREE.Vector3(Math.sin(p.azimuth) * Math.cos(p.altitude), Math.sin(p.altitude), -Math.cos(p.azimuth) * Math.cos(p.altitude)) }; };
+const PATHS = new Map<number, { alt: number; v: THREE.Vector3 }[]>();       // the sun every quarter of an hour, per season
+const pathOf = (s: number) => { let p = PATHS.get(s); if (!p) { const day = dayOf(s); p = []; for (let q = 6; q <= 19; q += 0.25) { const d = sunDir(q, day); if (d.alt > 0.04) p.push(d); } PATHS.set(s, p); } return p; };
 /** best-lit balcony of a flat, hours of direct sun on that day */
 export function sunHours(campus: Campus, u: Unit, season: number) {
-  const day = dayOf(season); let best = 0;
+  let best = 0;
   u.flat.views.forEach((_, i) => {
-    const p = campus.balconyPose(u, i), [dx, dy] = DIR_VEC[p.dir as Dir], out = new THREE.Vector3(dx, 0, -dy), o = p.pos.clone().addScaledVector(out, 0.9); o.y -= 0.6;
+    const p = campus.balconyPose(u, i), [dx, dy] = DIR_VEC[p.dir as Dir], ox = p.pos.x + dx * 0.9, oy = p.pos.y - 0.6, oz = p.pos.z - dy * 0.9;
     let h = 0;
-    for (let q = 6; q <= 19; q += 0.25) { const s = sunDir(q, day); if (s.alt > 0.04 && s.v.dot(out) > 0.04 && !blocked(o, s.v)) h += 0.25; }
+    for (const s of pathOf(season)) if (s.v.x * dx - s.v.z * dy > 0.04 && !blocked(ox, oy, oz, s.v.x, s.v.y, s.v.z)) h += 0.25;
     best = Math.max(best, h);
   });
   return best;
@@ -135,7 +139,7 @@ export class Lens {
     if (this.view) this.leaveView(false);
     const was = this.active;
     if (was && was !== id) this.drop(was);
-    this.active = id; this.sel = null;
+    this.active = id; this.sel = null; dispatchEvent(new Event('vp:lens'));
     document.body.dataset.lens = id;
     this.d.home(false);
     if (id === 'place') this.enterPlace(sel);

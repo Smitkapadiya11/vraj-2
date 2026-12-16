@@ -95,3 +95,11 @@ body.embed .ks-pill, body.embed .attrib { display: none; }
 .us-grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 22px; margin-top: 18px; } .us-plan { width: 100%; border: 1px solid #d5dde5; border-radius: 8px; } .usheet table { width: 100%; border-collapse: collapse; font-size: 14px; } .usheet td { padding: 6px 4px; border-bottom: 1px solid #e6ebf0; } .usheet td:first-child { color: #4b5f77; }
 .us-big { font-size: 29px; font-weight: 700; } .us-mut { color: #4b5f77; margin-bottom: 10px; font-size: 14px; } .us-foot { margin-top: 16px; display: flex; gap: 16px; align-items: center; font-size: 13.5px; color: #4b5f77; border-top: 1px solid #e6ebf0; padding-top: 12px; line-height: 1.5; } .us-foot img { width: 104px; } .us-demo { color: #0b4c87; }
 #modal .sheet:has(.usheet) { width: min(880px, calc(100% - 32px)); } @media (max-width: 700px) { .us-grid { grid-template-columns: 1fr; } .usheet { padding: 14px; } .us-top img { height: 40px; } }
+
+/* assistant answers */
+.ai-unit { grid-template-columns: 74px 1fr; column-gap: 12px; } .ai-unit img { width: 74px; height: 74px; object-fit: contain; border-radius: 8px; background: #fff; border: 1px solid var(--line); } .ai-unit strong { float: right; font-size: 16px; font-weight: 680; } .ai-unit small { display: block; } .ai-unit .ai-acts { grid-column: 1 / -1; }
+.ai-acts { display: flex; flex-wrap: wrap; gap: 6px; } .msg > .ai-acts { margin-top: 10px; } .ai-acts .btn .ic { width: 17px; height: 17px; } .msg p { margin: 8px 0 0; } .msg.bot small { color: var(--muted); }
+.msg.bot:has(.ai-unit), .msg.bot:has(.ai-cmp) { max-width: 100%; width: 100%; }
+.ai-cmp { width: 100%; border-collapse: collapse; font-size: 14.5px; } .ai-cmp th { text-align: left; font-weight: 680; font-size: 16px; } .ai-cmp th, .ai-cmp td { padding: 7px 8px 7px 0; border-bottom: 1px solid var(--line); vertical-align: top; } .ai-cmp td:first-child { color: var(--muted); }
+.msg.think { display: flex; gap: 5px; padding: 15px 16px; } .msg.think i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; opacity: .25; animation: aith 1s infinite; } .msg.think i:nth-child(2) { animation-delay: .15s; } .msg.think i:nth-child(3) { animation-delay: .3s; } @keyframes aith { 40% { opacity: .9; } }
+.ai-sug.first { flex-wrap: wrap; overflow: visible; padding-bottom: 12px; }

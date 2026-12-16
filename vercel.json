@@ -101,5 +101,22 @@
         }
       ]
     }
+  ],
+  "redirects": [
+    {
+      "source": "/ai.html",
+      "destination": "/ar.html",
+      "permanent": false
+    },
+    {
+      "source": "/ai",
+      "destination": "/ar.html",
+      "permanent": false
+    },
+    {
+      "source": "/ar",
+      "destination": "/ar.html",
+      "permanent": false
+    }
   ]
 }

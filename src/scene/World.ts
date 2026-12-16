@@ -8,6 +8,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import gsap from 'gsap';
 import { sunPosition, istDate } from './sun';
 import { SITE } from '../data/project';
+import { Q, TIER, TOUCH } from '../quality';
 
 export const LITE = new URLSearchParams(location.search).has('lite');
 if (LITE) gsap.ticker.lagSmoothing(0);
@@ -15,7 +16,7 @@ const SHADOW_R = 112;
 const MOON = new THREE.Vector3(0.55, 0.72, 0.42).normalize();
 const DUSK_AZ = new THREE.Vector3(-0.75, 0.05, -0.65).normalize();   // last light, behind the towers from the opening view
 const SHADOW_C = new THREE.Vector3(14, 0, 0); // campus centre (plot + road)
-export const IS_MOBILE = matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 700;
+export const IS_MOBILE = TOUCH;
 
 /** Painted sky: the horizon is exactly the haze colour, so land melts into sky with no visible edge. */
 function makeDome() {
@@ -73,12 +74,13 @@ export class World {
   overrideScene?: { scene: THREE.Scene; camera: THREE.Camera; toneMapping?: THREE.ToneMapping; exposure?: number };
   private fpsAcc = 0; private fpsN = 0; private dprScale = 1;
   private lastFps = 0; private adaptOff = false; private seenMove = 0;
-  private maxDpr = IS_MOBILE ? 1.75 : 2;
+  /** sharpness within the pixel budget of this device (a 4K screen would otherwise need a gigabyte of graphics memory) */
+  private dpr() { return LITE ? 0.5 : Math.min(devicePixelRatio, Q.dpr, Math.max(0.6, Math.sqrt(Q.pixels / Math.max(1, innerWidth * innerHeight)))) * this.dprScale; }
   onSunChange: (() => void)[] = [];
 
   constructor(public canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', alpha: false });
-    this.renderer.setPixelRatio(LITE ? 0.5 : Math.min(devicePixelRatio, this.maxDpr));
+    this.renderer.setPixelRatio(this.dpr());
     this.renderer.setSize(innerWidth, innerHeight, false);
     // Khronos PBR Neutral keeps material colours true (white plaster stays white, charcoal stays charcoal)
     const tm = new URLSearchParams(location.search).get('tm');
@@ -119,7 +121,7 @@ export class World {
 
     this.sun.castShadow = true;
     // one shadow frustum fitted to the campus + front road (≈190 m), so towers always cast crisp shadows
-    const sm = IS_MOBILE ? 2048 : 4096;
+    const sm = Q.shadow;
     this.sun.shadow.mapSize.set(sm, sm);
     const sc = this.sun.shadow.camera as THREE.OrthographicCamera;
     sc.left = -SHADOW_R; sc.right = SHADOW_R; sc.top = SHADOW_R; sc.bottom = -SHADOW_R; sc.near = 20; sc.far = 700;
@@ -132,7 +134,7 @@ export class World {
 
     // post
     // multisampled target: without it post-processing renders with no anti-aliasing at all (jagged railings)
-    this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: LITE ? 0 : 4 }));
+    this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: LITE ? 0 : Q.msaa }));
     this.composer.setPixelRatio(this.renderer.getPixelRatio());
     this.composer.setSize(innerWidth, innerHeight);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
@@ -162,7 +164,14 @@ export class World {
     this.touch();
   }
   /** geometry or sun changed: redraw the shadow map once */
-  shadows() { this.renderer.shadowMap.needsUpdate = true; this.touch(); }
+  shadows() { this.renderer.shadowMap.needsUpdate = true; this.shadeAt = performance.now(); this.touch(); }
+  /** while the sun travels, shadows follow in small steps the device can keep up with; the last step is always drawn */
+  private shadeAt = 0; private shadeT?: number;
+  private shadowsSoon() {
+    const gap = TIER === 2 ? 30 : 110, left = this.shadeAt + gap - performance.now();
+    if (left <= 0) { this.shadows(); return; }
+    this.touch(); this.shadeT ??= window.setTimeout(() => { this.shadeT = undefined; this.shadows(); }, left);
+  }
   private wakeUntil = performance.now() + 4000;
   private idleAt = 0; private owed = 0;
   /** traffic, fountain and leaves keep moving while nobody touches the screen */
@@ -172,6 +181,8 @@ export class World {
   resize() {
     this.touch();
     const w = innerWidth, h = innerHeight;
+    if (!w || !h) return;                        // a minimised window reports zero
+    this.renderer.setPixelRatio(this.dpr());
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.applyShift();
@@ -186,7 +197,6 @@ export class World {
 
   setQuality(q: 'high' | 'balanced') {
     this.quality = q;
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, this.maxDpr) * this.dprScale);
     this.resize();
   }
 
@@ -247,9 +257,9 @@ export class World {
     this.bloom.strength = 0.55 * this.night;
     this.bloom.threshold = 1.15;
     this.bloom.radius = 0.45;
-    this.bloom.enabled = this.night > 0.05;
+    this.bloom.enabled = Q.bloom && this.night > 0.05;
     this.updateEnv();
-    this.shadows();
+    this.shadowsSoon();
     this.onSunChange.forEach((f) => f());
   }
 
@@ -278,12 +288,13 @@ export class World {
       }
       this.scene.environment = this.envRT.texture;
       this.scene.environmentIntensity = 0.17 * (1 - this.night) + 0.12 * this.night + 0.03; // sky PMREM is bright: keep sun:sky ≈ 4:1 for crisp form
-    }, performance.now() < 3000 ? 0 : 160);
+    }, performance.now() < 3000 ? 0 : TIER === 2 ? 160 : 420);
   }
 
   /** Smooth camera flight. Long moves arc up and over (drone-like) instead of cutting through towers. */
+  private landed?: () => void;
   flyTo(pos: THREE.Vector3, target: THREE.Vector3, dur = 2.2, ease = 'power3.inOut') {
-    gsap.killTweensOf(this.flight);
+    this.stopFlight();
     const p0 = this.camera.position.clone(), t0 = this.controls.target.clone();
     const dist = p0.distanceTo(pos);
     const lift = Math.min(90, dist * 0.32);
@@ -291,6 +302,7 @@ export class World {
     ctrl.y = Math.max(ctrl.y, Math.max(p0.y, pos.y) + lift * (dist > 40 ? 1 : 0.2));
     this.flight.t = 0;
     return new Promise<void>((res) => {
+      this.landed = res;
       gsap.to(this.flight, {
         t: 1, duration: dur, ease,
         onUpdate: () => {
@@ -298,12 +310,13 @@ export class World {
           this.camera.position.set(a * p0.x + b * ctrl.x + c * pos.x, a * p0.y + b * ctrl.y + c * pos.y, a * p0.z + b * ctrl.z + c * pos.z);
           this.controls.target.lerpVectors(t0, target, k);
         },
-        onComplete: () => res(),
+        onComplete: () => { this.landed = undefined; res(); },
       });
     });
   }
   flight = { t: 0 };
-  stopFlight() { gsap.killTweensOf(this.flight); }
+  /** an interrupted flight still reports back, so nobody waits for it for ever */
+  stopFlight() { gsap.killTweensOf(this.flight); const l = this.landed; this.landed = undefined; l?.(); }
 
   /** true while a full-screen 2D view (photoreal orbit) covers the canvas: skip 3D rendering to save battery */
   paused = false;
