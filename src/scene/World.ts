@@ -100,7 +100,7 @@ export class World {
     this.controls.maxPolarAngle = Math.PI * 0.495;
     this.controls.minDistance = 8;
     this.controls.maxDistance = 900;
-    this.controls.rotateSpeed = 0.6;
+    this.controls.rotateSpeed = IS_MOBILE ? 0.85 : 0.6;
     this.controls.zoomSpeed = 0.9;
     this.controls.screenSpacePanning = false;
 
@@ -325,6 +325,7 @@ export class World {
   private loop = () => {
     requestAnimationFrame(this.loop);
     const now = performance.now(), raw = (now - this.last) / 1000;
+    if (IS_MOBILE && raw < 0.0095) return;      // 120 Hz phones: 60 steady frames feel smoother than 120 uneven ones, and the phone stays cool
     this.last = now;
     if (this.paused) { this.owed = 0; return; }
     this.owed += raw;

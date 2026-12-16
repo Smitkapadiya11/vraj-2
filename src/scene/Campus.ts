@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { TIER } from '../quality';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { SITE, PROPS, type BlockDef, type FlatDef } from '../data/project';
 import { UNITS, type Unit, DIR_VEC } from '../data/units';
@@ -44,6 +45,18 @@ const GH = SITE.groundH, FH = SITE.floorH, NF = SITE.floors;
 export const toV = (e: number, n: number, y = 0) => new THREE.Vector3(e, y, -n);
 export const STATUS_COLOR = { available: 0x2fbf71, hold: 0xf0a43a, sold: 0xd9534f } as const;
 
+/** phones: balcony bars lose their end caps, which no one can see from outside (a third of all railing triangles) */
+function trimCaps(g: THREE.BufferGeometry, w: THREE.Matrix4) {
+  const ix = g.index, p = g.attributes.position; if (!ix || g.userData.trimmed) return; g.userData.trimmed = true;
+  const keep: number[] = [], a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  for (let i = 0; i < ix.count; i += 3) {
+    const i0 = ix.getX(i), i1 = ix.getX(i + 1), i2 = ix.getX(i + 2);
+    a.fromBufferAttribute(p, i0).applyMatrix4(w); b.fromBufferAttribute(p, i1).applyMatrix4(w).sub(a); c.fromBufferAttribute(p, i2).applyMatrix4(w).sub(a); b.cross(c); const l = b.length();
+    if (l < 1e-9 || (Math.abs(b.y) / l > 0.95 && l * 0.5 < 0.004)) continue;
+    keep.push(i0, i1, i2);
+  }
+  g.setIndex(keep);
+}
 interface FloorStack { block: BlockDef; meshes: THREE.InstancedMesh[]; roof: THREE.Object3D; ghost: THREE.Mesh; caps?: THREE.Mesh[] }
 
 export class Campus {
@@ -228,6 +241,7 @@ export class Campus {
         const mat = m.material as THREE.MeshStandardMaterial;
         this.tuneMaterial(mat);
         if (mat.name === 'glass') this.glassShader(mat);
+        if (TIER < 2 && /rail/.test((m.material as THREE.Material).name)) trimCaps(m.geometry, m.matrixWorld);
         const im = new THREE.InstancedMesh(m.geometry, mat, NF);
         const base: THREE.Matrix4[] = [];
         for (let f = 0; f < NF; f++) {

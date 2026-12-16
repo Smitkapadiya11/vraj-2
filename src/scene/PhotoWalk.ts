@@ -154,7 +154,7 @@ export class PhotoWalk {
     this.stage.addEventListener('pointermove', (e) => {
       if (this.drag) {
         const dx = e.clientX - this.drag.x, dy = e.clientY - this.drag.y;
-        if (Math.hypot(dx, dy) > 6) this.drag.moved = true;
+        if (Math.hypot(dx, dy) > (e.pointerType === 'mouse' ? 6 : 13)) this.drag.moved = true;
         this.setPan(this.drag.px + dx, this.drag.py + dy);
       }
     });

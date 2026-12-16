@@ -734,7 +734,7 @@ export class Walkthrough {
       }
       if (look) return;
       const v = this.toView(e.clientX, e.clientY);
-      look = { id: e.pointerId, x: v.x, y: v.y, moved: 0, t: performance.now() };
+      look = { id: e.pointerId, x: v.x, y: v.y, moved: 0, t: e.timeStamp };
       c.setPointerCapture?.(e.pointerId);
       this.hideList();
     });
@@ -747,11 +747,11 @@ export class Walkthrough {
       const s = (IS_MOBILE ? 0.0058 : 0.0032) * (this.camera.fov / 60);
       this.yawT += dx * s;
       this.pitchT = THREE.MathUtils.clamp(this.pitchT + dy * s, -1.25, 1.25);
-      if (look.moved > 8) this.path = [];
+      if (look.moved > (IS_MOBILE ? 18 : 8)) this.path = [];
     });
     const up = (e: PointerEvent) => {
       if (!look || e.pointerId !== look.id) return;
-      const tap = look.moved < 8 && performance.now() - look.t < 350;
+      const tap = look.moved < (IS_MOBILE ? 18 : 8) && e.timeStamp - look.t < (IS_MOBILE ? 500 : 350);
       const v = { x: look.x, y: look.y };
       look = null;
       if (tap && (IS_MOBILE || e.detail >= 2)) this.tapWalk(v.x, v.y);

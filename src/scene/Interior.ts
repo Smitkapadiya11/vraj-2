@@ -33,6 +33,7 @@ export class Interior {
     this.controls.minDistance = 2.5;
     this.controls.maxDistance = 90;
     this.controls.enabled = false;
+    this.controls.addEventListener('start', () => { gsap.killTweensOf(this.camera.position); gsap.killTweensOf(this.controls.target); });      // the visitor's hand always wins
     world.onTick(() => { if (this.active) { this.controls.update(); this.updateLabels(); } });
   }
 
@@ -107,9 +108,11 @@ export class Interior {
     }
   }
 
+  onRoom?: (id: string) => void;
   focusRoom(id: string) {
     const l = this.labels.find((x) => x.room === id);
     if (!l) return;
+    this.onRoom?.(id);
     const t = l.pos.clone().setY(0.4);
     const off = this.camera.position.clone().sub(this.controls.target).normalize().multiplyScalar(IS_MOBILE ? 7 : 5.5);
     gsap.to(this.controls.target, { x: t.x, y: t.y, z: t.z, duration: 1.2, ease: 'power2.inOut' });

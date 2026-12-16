@@ -70,3 +70,12 @@ body.presenting .vh-top .btn, body.presenting .vh-bot { display: none; } body.pr
 #notice { position: fixed; inset: 0; z-index: 99; display: grid; place-items: center; padding: 24px; background: rgba(226, 232, 238, .82); backdrop-filter: blur(14px); color: #0b2340; } #notice .panel { display: grid; justify-items: center; gap: 8px; padding: 30px 34px; text-align: center; max-width: 380px; background: #fff; } #notice img { height: 58px; } #notice b { font-size: 24px; } #notice p { margin: 0 0 12px; color: #41556d; }
 #notice i { width: 120px; height: 3px; border-radius: 2px; background: linear-gradient(90deg, transparent, #0b4c87, transparent); background-size: 200% 100%; animation: ntc 1.1s linear infinite; } @keyframes ntc { from { background-position: 200% 0; } to { background-position: 0 0; } }
 @media (max-width: 760px) { body.presenting .pys-console { bottom: 140px; padding-bottom: 20px; } }
+
+/* ------------------------------------------------------------------ made for a thumb */
+button, a, label, input { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+body.touch #labels > *, body.touch #lensLabels > *, body.touch #roomLabels > * { pointer-events: none; }      /* drags pass through to the 3D view; taps are matched in main.ts */
+body.touch, body.touch *, body.touch *::before, body.touch *::after { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }      /* blurring a moving 3D picture is what makes a phone stutter */
+body.touch { --smoke: rgba(9, 22, 40, .82); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } body.touch input, body.touch textarea { -webkit-user-select: text; user-select: text; }
+@media (max-width: 760px) and (pointer: coarse) { :root { --edge: 14px; } }      /* curved screens ignore touches right at the rim */
+@media (max-width: 900px) { .ai { bottom: var(--kb, 0px); transition: bottom .2s; } }
+body.touch #dock .fab { width: 46px; height: 46px; } body.touch #tabs button { min-height: 54px; }

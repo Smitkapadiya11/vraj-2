@@ -45,6 +45,7 @@ const trees = new Trees();
 world.scene.add(trees.group);
 world.scene.add(buildLandmarks());
 const interior = new Interior(world, $('#roomLabels'));
+interior.onRoom = (id) => document.querySelectorAll<HTMLElement>('#chips .chip').forEach((c) => { const on = c.dataset.r === id; c.classList.toggle('on', on); if (on) c.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); });
 const walk = new Walkthrough(world);
 // photoreal room photos (Higgsfield, from the walkthrough renders): /walk/photo/index.json -> { living: ['living.jpg', ...], ... }
 const PHOTO_KEY: Record<string, string> = { living: 'living', kitchen: 'kitchen', bed2: 'master', bed1: 'bedroom', roadbalcony: 'balcony' };
@@ -943,13 +944,13 @@ function placeTowers(show: boolean) {
 world.onTick(() => {
   const w = innerWidth, h = innerHeight;
   // labels never sit on top of each other: project, then push overlapping ones apart vertically
-  const place = (ls: { el: HTMLElement; pos: THREE.Vector3 }[], show: boolean, ax: number, ay: number) => {
+  const place = (ls: { el: HTMLElement; pos: THREE.Vector3; w?: number; h?: number }[], show: boolean, ax: number, ay: number) => {
     const pts: { el: HTMLElement; x: number; y: number; z: number; w: number; h: number }[] = [];
     for (const l of ls) {
       pv.copy(l.pos).project(world.camera);
       const on = show && pv.z < 1;
       l.el.style.display = on ? '' : 'none';
-      if (on) pts.push({ el: l.el, x: (pv.x * 0.5 + 0.5) * w, y: (-pv.y * 0.5 + 0.5) * h, z: pv.z, w: l.el.offsetWidth || 40, h: l.el.offsetHeight || 30 });
+      if (on) pts.push({ el: l.el, x: (pv.x * 0.5 + 0.5) * w, y: (-pv.y * 0.5 + 0.5) * h, z: pv.z, w: (l.w ||= l.el.offsetWidth) || 40, h: (l.h ||= l.el.offsetHeight) || 30 });
     }
     pts.sort((a, b) => b.y - a.y);
     const done: typeof pts = [];
@@ -975,23 +976,49 @@ world.onTick(() => {
     }
   }
   // gentle idle drift on campus overview
-  if (S.mode === 'campus' && !lens.active && !lens.view && entered && Date.now() - lastInteract > 9000 && !opener && !touring && Date.now() - lastInteract < 180000) {
+  if (!IS_MOBILE && S.mode === 'campus' && !lens.active && !lens.view && entered && Date.now() - lastInteract > 9000 && !opener && !touring && Date.now() - lastInteract < 180000) {
     world.controls.autoRotate = true;
     world.controls.autoRotateSpeed = 0.35;
   } else world.controls.autoRotate = false;
 });
 let lastInteract = Date.now();
+document.body.classList.toggle('touch', IS_MOBILE);
+// the keyboard must not cover the question being typed
+visualViewport?.addEventListener('resize', () => { const v = visualViewport!; document.documentElement.style.setProperty('--kb', `${Math.max(0, innerHeight - v.height - v.offsetTop).toFixed(0)}px`); });
 setInterval(() => { world.covered = $('#modal').classList.contains('on') || (IS_MOBILE && document.body.classList.contains('ai-open')) || !!document.getElementById('consoleWrap'); world.ambient = entered && !world.covered && !document.hidden && lens.active !== 'place' && (S.mode === 'campus' || S.mode === 'tower' || S.mode === 'unit') && Date.now() - lastInteract < (IS_MOBILE ? 12000 : 600000); }, 400);
 ['pointerdown', 'wheel', 'keydown'].forEach((e) => addEventListener(e, () => (lastInteract = Date.now()), { passive: true }));
 
 const ray = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
 let downAt: { x: number; y: number; t: number } | null = null;
-canvas.addEventListener('pointerdown', (e) => (downAt = { x: e.clientX, y: e.clientY, t: performance.now() }));
+const fingers = new Set<number>();
+canvas.addEventListener('pointerdown', (e) => {
+  fingers.add(e.pointerId);
+  downAt = fingers.size > 1 ? null : { x: e.clientX, y: e.clientY, t: e.timeStamp };      // the finger's own clock, so a busy moment never eats a tap; a pinch is never a tap
+  if (fingers.size > 1) world.stopFlight();
+});
+/** the visitor's hand always wins: a drag takes over from a camera move still in progress */
+canvas.addEventListener('pointermove', (e) => { if (downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 8 && world.controls.enabled) { world.stopFlight(); lastInteract = Date.now(); } });
+for (const k of ['pointerup', 'pointercancel']) addEventListener(k, (e) => setTimeout(() => fingers.delete((e as PointerEvent).pointerId), 0));
+/** on touch screens the labels let drags through to the 3D view, so taps on them are found here, with room for a thumb */
+function tapLabel(x: number, y: number) {
+  let best: HTMLElement | null = null, d = 1e9;
+  document.querySelectorAll<HTMLElement>('#labels > *, #lensLabels > *, #roomLabels > *').forEach((el) => {
+    if (!el.onclick || el.style.display === 'none' || el.style.visibility === 'hidden' || el.style.opacity === '0') return;
+    const b = (el.querySelector('.pin, .pc') ?? el).getBoundingClientRect(), m = 10;
+    if (!b.width || x < b.left - m || x > b.right + m || y < b.top - m || y > b.bottom + m) return;
+    const q = Math.hypot(x - (b.left + b.right) / 2, y - (b.top + b.bottom) / 2);
+    if (q < d) { d = q; best = el; }
+  });
+  (best as HTMLElement | null)?.click();
+  return !!best;
+}
 canvas.addEventListener('pointerup', (e) => {
+  const at = downAt, touch = e.pointerType !== 'mouse';
+  if (IS_MOBILE && at && Math.hypot(e.clientX - at.x, e.clientY - at.y) <= 14 && e.timeStamp - at.t < 700 && S.mode !== 'balcony' && !lens.view && !touring && tapLabel(e.clientX, e.clientY)) return;
   if (!downAt || S.mode === 'balcony' || S.mode === 'interior' || lens.view || lens.active === 'place') return;
   const moved = Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y);
-  if (moved > 6 || performance.now() - downAt.t > 600) return;
+  if (moved > (touch ? 14 : 6) || e.timeStamp - downAt.t > 700) return;
   const hit = pick(e.clientX, e.clientY);
   if (hit?.unit) selectUnit(hit.unit);
   else if (hit?.tower && hit.tower !== S.tower) selectTower(hit.tower);
@@ -1040,6 +1067,7 @@ function stepBack() {
 // The phone's Back button closes what is open, one step at a time, instead of throwing the visitor out of the site.
 let quietPop = false;
 setInterval(() => {
+  if (quietPop) return;      // a step back is already on its way
   const inside = !!(history.state as { vp?: number } | null)?.vp;
   if (deep() && !inside) history.pushState({ vp: 1 }, '', location.href);
   else if (!deep() && inside && entered && !opener) { quietPop = true; history.back(); }
