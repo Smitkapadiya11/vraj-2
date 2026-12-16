@@ -434,18 +434,32 @@ export class Walkthrough {
     this.dpr = this.dprMax;
     this.buildUi();
     this.fit();
+    this.world.hold = true;      // the loading screen covers everything: prepare in small steps, then show a finished room
     try {
-      await this.load((p) => { onProgress?.(p); this.setLoading(p); });
+      await this.load((p) => { onProgress?.(p); this.setLoading(p * 0.9); });
+      await this.ready3d();
     } catch {
+      this.world.hold = false;
       this.loaded = undefined;
       this.loadFailed();
       return;
     }
+    this.world.hold = false;
     if (!this.active) return;
     this.place(at);
     this.ready = true;
     this.setLoading(1);
     this.bindInput();
+  }
+
+  /** programs and pictures go to the graphics card one by one, so the loading bar keeps moving */
+  private async ready3d() {
+    const r = this.world.renderer, tm = r.toneMapping; r.toneMapping = THREE.ACESFilmicToneMapping;
+    const p = r.compileAsync(this.scene, this.camera).catch(() => undefined); r.toneMapping = tm;
+    await Promise.race([p, new Promise((ok) => setTimeout(ok, 5000))]);
+    const pics = new Set<THREE.Texture>();
+    this.scene.traverse((o) => { const m = (o as THREE.Mesh).material; for (const k of Array.isArray(m) ? m : m ? [m] : []) for (const v of Object.values(k)) if ((v as THREE.Texture)?.isTexture && (v as THREE.Texture).image && !(v as { isRenderTargetTexture?: boolean }).isRenderTargetTexture) pics.add(v as THREE.Texture); });
+    let i = 0; for (const t of pics) { if (!this.active) return; r.initTexture(t); this.setLoading(0.9 + 0.09 * (++i / pics.size)); await new Promise((ok) => requestAnimationFrame(ok)); }
   }
 
   /** undo enterImmersive(): also needed when only the photo walkthrough was open */
@@ -474,6 +488,7 @@ export class Walkthrough {
     if (wasActive) this.leaveImmersive();
     this.locked = false;
     if (wasActive && TIER < 2) release(this.scene, true);
+    if (wasActive) this.world.hold = false;
     this.world.overrideScene = undefined;
     this.world.overrideResize = undefined;
     this.world.controls.enabled = true;
