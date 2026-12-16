@@ -186,6 +186,7 @@ function opening() {
   frameView(true);
   return new Promise<void>((res) => {
     const end = () => {
+      clearTimeout(cap);
       removeEventListener('pointerdown', skip); removeEventListener('keydown', skip);
       opener = null;
       campus.settle();
@@ -197,6 +198,7 @@ function opening() {
       frameView();
       res();
     };
+    const cap = setTimeout(() => { if (opener) { opener.kill(); end(); } }, 9500);      // a slow device never waits longer than this for the film
     const skip = () => { if (opener && opener.time() > 0.8) { opener.kill(); end(); } };
     $('#loader').classList.add('done');
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) { end(); return; }
@@ -933,6 +935,7 @@ function placeTowers(show: boolean) {
     const clash = () => boxes.some((q) => Math.abs(q.x - p.x) < W + GAP && p.y - STEM - lift > q.top - GAP && p.y - STEM - lift - H < q.bot + GAP);
     for (let k = 0; k < 6 && clash(); k++) lift += H + GAP;
     boxes.push({ x: p.x, top: p.y - STEM - lift - H, bot: p.y - STEM - lift });
+    if (p.y - STEM - lift - H < 62) { p.el.style.display = 'none'; continue; }      // would slide under the top bar
     p.el.style.setProperty('--stem', `${STEM + lift}px`);
     p.el.style.transform = `translate(-50%,-100%) translate(${p.x}px, ${p.y}px)`;
   }
@@ -978,7 +981,7 @@ world.onTick(() => {
   } else world.controls.autoRotate = false;
 });
 let lastInteract = Date.now();
-setInterval(() => { world.ambient = entered && !document.hidden && lens.active !== 'place' && (S.mode === 'campus' || S.mode === 'tower' || S.mode === 'unit') && Date.now() - lastInteract < (IS_MOBILE ? 12000 : 600000); }, 400);
+setInterval(() => { world.covered = $('#modal').classList.contains('on') || (IS_MOBILE && document.body.classList.contains('ai-open')) || !!document.getElementById('consoleWrap'); world.ambient = entered && !world.covered && !document.hidden && lens.active !== 'place' && (S.mode === 'campus' || S.mode === 'tower' || S.mode === 'unit') && Date.now() - lastInteract < (IS_MOBILE ? 12000 : 600000); }, 400);
 ['pointerdown', 'wheel', 'keydown'].forEach((e) => addEventListener(e, () => (lastInteract = Date.now()), { passive: true }));
 
 const ray = new THREE.Raycaster();

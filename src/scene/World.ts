@@ -176,6 +176,7 @@ export class World {
   private wakeUntil = performance.now() + 4000;
   private idleAt = 0; private owed = 0;
   /** traffic, fountain and leaves keep moving while nobody touches the screen */
+  covered = false;   // a sheet lies over the scene: next to nothing needs drawing behind it
   ambient = false;   // never in ?lite (software rendering)
   private camWas = new THREE.Matrix4();
 
@@ -335,7 +336,7 @@ export class World {
     if (!moved && !this.overrideScene && now > this.wakeUntil) {
       this.fpsAcc = this.fpsN = 0;
       if (now < this.idleAt) return;
-      this.idleAt = now + (this.ambient && !LITE ? 30 : 250);      // life on the street at half rate: smooth to the eye, easy on the laptop
+      this.idleAt = now + (this.covered ? 2000 : this.ambient && !LITE ? 30 : 250);      // life on the street at half rate: smooth to the eye, easy on the laptop
     }
     const dt = Math.min(this.owed, 0.1);
     this.owed = 0; this.elapsed += dt;

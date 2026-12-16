@@ -15,7 +15,7 @@ export async function saveOffline(onProgress: (p: number) => void) {
   await reg;
   const { files: all } = await files();
   // laptops don't need the phone-sized walkthrough images
-  const list = matchMedia('(pointer: coarse)').matches ? all : all.filter(([f]) => !/^walk\/.*_[mp]\.(webp|jpg)$/.test(f));
+  const list = matchMedia('(pointer: coarse)').matches ? all.filter(([f]) => !/^tex\/[^/]+\.webp$/.test(f) || /leaves|frond/.test(f)) : all.filter(([f]) => !/^walk\/.*_[mp]\.(webp|jpg)$/.test(f));
   const cache = await caches.open(`vp-${__BUILD__}`);
   const total = list.reduce((s, f) => s + f[1], 0);
   let done = 0, i = 0;
