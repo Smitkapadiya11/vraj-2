@@ -247,13 +247,14 @@ function activeTab() {
   if ($('#modal').classList.contains('on')) return modalTab;
   // desktop keeps the panel open as part of exploring: Flats lights up only once the visitor picks homes
   if (lens.active) return 'explore';
+  if (narrow() && S.unit && !$('#card').classList.contains('hidden')) return 'homes';      // a flat picked from Flats keeps Flats lit
   return ctxOpen && (IS_MOBILE || homesPicked || !!S.tower) ? 'homes' : 'explore';
 }
 let modalTab = '';
 function renderTabs() {
   const tabs: [string, string, string, () => void][] = [
     ['explore', 'cube', t('tabExplore'), () => { closeModal(); stopTour(); homesPicked = false; goCampus(); if (IS_MOBILE && ctxOpen) setCtxOpen(false); else renderTabs(); }],
-    ['homes', 'building', t('tabHomes'), () => { stopTour(); if ($('#modal').classList.contains('on')) closeModal(); if (S.mode === 'balcony' || S.mode === 'interior') closeOverlayMode(); if (lens.active) goCampus(); const lit = activeTab() === 'homes'; homesPicked = !lit; setCtxOpen(!lit); }],
+    ['homes', 'building', t('tabHomes'), () => { stopTour(); if ($('#modal').classList.contains('on')) closeModal(); if (S.mode === 'balcony' || S.mode === 'interior') closeOverlayMode(); if (lens.active) goCampus(); if (narrow() && S.unit && !$('#card').classList.contains('hidden')) { document.getElementById('cardX')?.click(); homesPicked = true; setCtxOpen(true); return; } const lit = activeTab() === 'homes'; homesPicked = !lit; setCtxOpen(!lit); }],
     ['balcony', 'door', t('tabBalcony'), () => { closeModal(); openWalk('door'); }],
     ['drone', 'drone', t('tabDrone'), () => { closeModal(); droneTour(); }],
     ['more', 'menu', t('tabMore'), () => { stopTour(); openMore(); }],
@@ -450,6 +451,7 @@ function renderCtx() {
 
 // ------------------------------------------------------------------ unit card
 function renderCard() {
+  queueMicrotask(renderTabs);      // the lit tab depends on whether the flat card is open
   const c = $('#card');
   const u = S.unit ? UNIT_BY_ID.get(S.unit) : null;
   if (!u || S.mode === 'balcony' || S.mode === 'interior') { c.classList.add('hidden'); return; }
@@ -1227,10 +1229,11 @@ function openPlan(u: Unit) {
 }
 
 function openCost(u: Unit) {
-  const st = { val: Math.round(sales.price(u.id) * 4) * 25000, woman: false, ready: !PROJECT.commercial.underConstruction, loanPct: 80, rate: 8.5, yrs: 20 };
+  // the exact flat price (prices move in ₹5,000 steps), so the cost sheet, the flat card and the EMI always agree
+  const st = { val: Math.round(sales.price(u.id) * 20) * 5000, woman: false, ready: !PROJECT.commercial.underConstruction, loanPct: 80, rate: 8.5, yrs: 20 };
   openModal(`<h2>${t('costSheet')}, ${u.id}</h2>
     <div class="cols calc"><div>
-      <label>${t('agreement')} <span class="val" id="vVal"></span></label><input type="range" id="iVal" min="2000000" max="7000000" step="25000" value="${st.val}">
+      <label>${t('agreement')} <span class="val" id="vVal"></span></label><input type="range" id="iVal" min="${Math.min(2000000, st.val)}" max="${Math.max(7000000, st.val)}" step="5000" value="${st.val}">
       <div class="toggle"><input type="checkbox" id="iWoman"><label for="iWoman" style="margin:0">${t('womanBuyer')} (${tx('no registration fee', 'રજીસ્ટ્રેશન ફી નહીં', 'रजिस्ट्रेशन फ़ीस नहीं')})</label></div>
       <div class="toggle"><input type="checkbox" id="iReady"><label for="iReady" style="margin:0">${t('ready')} (${tx('no GST', 'GST નહીં', 'GST नहीं')})</label></div>
       <div id="rows" style="margin-top:14px"></div>
