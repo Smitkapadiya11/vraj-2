@@ -394,7 +394,7 @@ async function finale(n: number) {
   $('#finale')?.remove();
   const f = document.createElement('div');
   f.id = 'finale';
-  f.innerHTML = `<img src="${qr}" alt="QR"><div><b>PinYourSite</b><span>Kapadiya &amp; Sons</span><span>kapadiya.tech</span></div>`;
+  f.innerHTML = `<img src="${qr}" alt="QR"><div><b>PinYourSite</b><span>Kapadiya Tech Labs</span><span>kapadiya.tech</span></div>`;
   document.body.appendChild(f);
 }
 const onKey = (e: KeyboardEvent) => {

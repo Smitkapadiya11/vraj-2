@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "Vraj Platinum, Surat: interactive 3D residence explorer by PinYourSite (Kapadiya & Sons)",
+  "description": "Vraj Platinum, Surat: interactive 3D residence explorer by PinYourSite (Kapadiya Tech Labs)",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

@@ -1,7 +1,7 @@
 # Vraj Platinum · 3D Residence Explorer
 
 Interactive 3D sales experience for **Vraj Platinum** (Vraj Group) — six G+14 towers, 336 2-BHK homes on the
-100 ft Sarthana–Gadhpur Road, Surat. Built by **PinYourSite · Kapadiya & Sons**.
+100 ft Sarthana–Gadhpur Road, Surat. Built by **PinYourSite · Kapadiya Tech Labs**.
 
 **Stack:** Blender 5 (Python/bpy, Cycles light-baking) → glTF/GLB (meshopt + WebP) → **TypeScript + Three.js (WebGL 2)**,
 GSAP for camera choreography, **Vite** build, deployed as a static site on **Vercel** (no server needed).
@@ -46,4 +46,4 @@ npm run dev
 
 ## Credits
 Renders, plans, logo and brochure © Vraj Group. Ground imagery © Esri, Maxar, Earthstar Geographics.
-Building footprints © OpenStreetMap contributors (ODbL). Experience by PinYourSite · Kapadiya & Sons.
+Building footprints © OpenStreetMap contributors (ODbL). Experience by PinYourSite · Kapadiya Tech Labs.
