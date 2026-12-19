@@ -1356,7 +1356,7 @@ function openMore() {
     <div class="more-list">${demo.map(([ic, lb], i) => `<button data-d="${i}">${icon(ic)}<span>${lb}</span>${icon('go', 'go')}</button>`).join('')}
       <button id="offBtn">${icon('down')}<span>${tx('Save for offline use', 'ઇન્ટરનેટ વગર ચલાવવા સેવ કરો', 'बिना इंटरनेट चलाने के लिए सेव करें')}</span><small id="offTxt"></small></button></div>
     <div class="more-foot">
-      <a class="ks-credit" href="https://www.kapadiya.tech/" target="_blank" rel="noopener"><span class="ks-mark" aria-hidden="true">K&amp;S</span><span>PinYourSite by <b>Kapadiya Tech Labs</b></span></a>
+      <a class="ks-credit" href="https://www.kapadiya.tech/" target="_blank" rel="noopener"><span class="ks-mark" aria-hidden="true">KTL</span><span>PinYourSite by <b>Kapadiya Tech Labs</b></span></a>
       <span>Map data © OpenStreetMap contributors. Land cover derived from Esri World Imagery (© Esri, Maxar, Earthstar Geographics). Renders and plans © Vraj Group.</span>
     </div>`);
   $('#sheet').querySelectorAll<HTMLElement>('[data-i]').forEach((b) => (b.onclick = () => items[+b.dataset.i!][2]()));
