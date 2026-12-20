@@ -36,6 +36,7 @@ const FLAT: Record<string, { c: string; rough: number; metal?: number }> = {
 };
 import { IS_MOBILE, type World } from './World';
 import { tex, relief, onTexture } from './tex';
+import { ver } from '../ver';
 
 export const loader = new GLTFLoader();
 loader.setMeshoptDecoder(MeshoptDecoder);
@@ -82,7 +83,7 @@ export class Campus {
   }
 
   async load(onProgress: (p: number) => void) {
-    const files = ['towers', 'site', 'props'].map((f) => `./models/${f}.glb?v=${__BUILD__}`);
+    const files = ['towers', 'site', 'props'].map((f) => ver(`./models/${f}.glb`));
     const done = [0, 0, 0];
     const gl = await Promise.all(files.map((f, i) => loader.loadAsync(f, (e) => {
       if (e.total) done[i] = e.loaded / e.total;

@@ -1,8 +1,17 @@
 import { defineConfig, type Plugin } from 'vite';
 import { readdirSync, statSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { createHash } from 'node:crypto';
 
 const BUILD = Date.now().toString(36);
+/** one content hash per asset folder (see src/ver.ts): unchanged folders keep their cache across deploys */
+function folderHash(dir: string) {
+  const h = createHash('sha1');
+  const walk = (d: string) => { for (const f of readdirSync(d).sort()) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else h.update(relative(dir, p)).update(readFileSync(p)); } };
+  try { walk(dir); } catch { return BUILD; }
+  return h.digest('hex').slice(0, 10);
+}
+const ASSET_V = Object.fromEntries(['models', 'tex', 'map', 'walk', 'site/tour'].map((d) => [d, folderHash(join('public', d))]));
 
 /** writes the offline file list and stamps the service worker with this build */
 function offline(): Plugin {
@@ -23,7 +32,7 @@ function offline(): Plugin {
 
 export default defineConfig({
   base: './',   // relative URLs: the same build runs at a domain root or inside a sandboxed host
-  define: { __BUILD__: JSON.stringify(BUILD) },
+  define: { __BUILD__: JSON.stringify(BUILD), __ASSET_V__: JSON.stringify(ASSET_V) },
   plugins: [offline()],
   build: {
     target: 'es2020',

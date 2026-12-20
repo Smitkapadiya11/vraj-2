@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Q } from '../quality';
 import { tex, fit, Pics } from './tex';
 import { SITE } from '../data/project';
+import { ver } from '../ver';
 
 /**
  * Ground around the real site (21.2318 N, 72.9133 E), local metres (x = East, z = South).
@@ -51,8 +52,8 @@ export class Ground {
     base.position.y = -0.7;
     base.receiveShadow = true;
     this.group.add(base, this.map); this.base = base;
-    this.farMesh = this.tile(`./map/far_2k.webp?v=${__BUILD__}`, 4096, -0.45, false, Q.far);
-    this.nearMesh = this.tile(`./map/${Q.near}.webp?v=${__BUILD__}`, 1200, -0.15, true);
+    this.farMesh = this.tile(ver(`./map/far_2k.webp`), 4096, -0.45, false, Q.far);
+    this.nearMesh = this.tile(ver(`./map/${Q.near}.webp`), 1200, -0.15, true);
   }
 
   private tile(url: string, size: number, y: number, shadows: boolean, max = 4096) {

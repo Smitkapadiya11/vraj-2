@@ -1,14 +1,20 @@
 import * as THREE from 'three';
 import { Q } from '../quality';
+import { ver } from '../ver';
 
 /** a picture is handed to the graphics card only after the browser has unpacked it in the background, so its arrival never costs a frame */
 export class Pics extends THREE.TextureLoader {
   load(url: string, onLoad?: (t: THREE.Texture<HTMLImageElement>) => void, _p?: (e: ProgressEvent) => void, onError?: (e: unknown) => void) {
-    const t = new THREE.Texture<HTMLImageElement>(), im = new Image();
-    im.decoding = 'async';
-    im.onload = () => { (im.decode ? im.decode() : Promise.resolve()).catch(() => undefined).then(() => { t.image = im; t.needsUpdate = true; onLoad?.(t); }); };
-    im.onerror = (e) => onError?.(e);
-    im.src = url;
+    const t = new THREE.Texture<HTMLImageElement>();
+    let tries = 0;
+    const go = () => {      // mobile data drops a picture now and then: try again up to 3 times before giving up on it
+      const im = new Image();
+      im.decoding = 'async';
+      im.onload = () => { (im.decode ? im.decode() : Promise.resolve()).catch(() => undefined).then(() => { t.image = im; t.needsUpdate = true; onLoad?.(t); }); };
+      im.onerror = (e) => { if (tries < 3) setTimeout(go, [500, 1300, 3000][tries++]); else onError?.(e); };
+      im.src = url;
+    };
+    go();
     return t;
   }
 }
@@ -30,7 +36,7 @@ export function fit(t: THREE.Texture, max: number) {
 export function tex(f: string, m: number, color = true) {
   let s = sheets.get(f);
   if (!s) {
-    const t = loader.load(`./tex/${Q.tex <= 512 ? 'm/' : ''}${f}.webp?v=${__BUILD__}`, (x) => { fit(x, Q.tex); s!.ready = true; s!.kids.forEach((k) => (k.needsUpdate = true)); listeners.forEach((l) => l()); });
+    const t = loader.load(ver(`./tex/${Q.tex <= 512 ? 'm/' : ''}${f}.webp`), (x) => { fit(x, Q.tex); s!.ready = true; s!.kids.forEach((k) => (k.needsUpdate = true)); listeners.forEach((l) => l()); });
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = Q.aniso;
     s = { t, ready: false, kids: [] }; sheets.set(f, s);
   }

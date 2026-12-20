@@ -8,6 +8,7 @@ import type { World } from './World';
 import { IS_MOBILE } from './World';
 import { release } from './tex';
 import { TIER } from '../quality';
+import { ver } from '../ver';
 
 /** Light-baked furnished dollhouse of a unit type (models baked in Blender Cycles). */
 export class Interior {
@@ -49,7 +50,7 @@ export class Interior {
     if (this.current) this.scene.remove(this.current);
     let obj = this.cache.get(type);
     if (!obj) {
-      const g = await loader.loadAsync(`./models/interior_${type}.glb?v=${__BUILD__}`, (e) => e.total && onProgress?.(e.loaded / e.total));
+      const g = await loader.loadAsync(ver(`./models/interior_${type}.glb`), (e) => e.total && onProgress?.(e.loaded / e.total));
       obj = g.scene;
       obj.traverse((o) => {
         const m = o as THREE.Mesh;

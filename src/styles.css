@@ -438,3 +438,7 @@ body.pw-open { overflow: hidden; }
 .pw-note { font-size: 12.5px; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .7); }
 @media (max-width: 720px), (max-height: 500px) { .pw-title b { font-size: 17px; } .pw-title span { font-size: 12.5px; } .pw-btn { min-height: 40px; } }
 @media (max-width: 720px) { .pw-acts .pw-btn:not(.pw-x) span { display: none; } .pw-acts .pw-btn:first-child span { display: inline; } }
+
+/* the Hindi label alone would pull the 250 KB Devanagari font into the first seconds: draw it with the system font.
+   Hindi text itself still uses Anek once Hindi is chosen. */
+#lang [data-l='hi'] { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }

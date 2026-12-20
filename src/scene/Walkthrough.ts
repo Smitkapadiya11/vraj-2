@@ -7,6 +7,7 @@ import { release, Pics } from './tex';
 import { Q, TIER } from '../quality';
 import { icon } from '../ui/icons';
 import { viewBit, room as roomName } from '../data/i18nContent';
+import { ver, verOf } from '../ver';
 
 /**
  * First-person walkthrough of the furnished sample flat (type A) — the main "walk inside" experience.
@@ -100,7 +101,7 @@ export class Walkthrough {
   private load(onProgress?: (p: number) => void) {
     if (this.loaded) return this.loaded;
     this.loaded = (async () => {
-      const v = `?v=${__BUILD__}`;
+      const v = `?v=${verOf('walk/x')}`;
       const [rj, cj] = await Promise.all([
         retry((b) => fetch(`${BASE}/rooms.json${v}${b}`).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json(); })) as Promise<RoomsJson>,
         retry((b) => fetch(`${BASE}/colliders.json${v}${b}`).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json(); })) as Promise<[number, number, number, number, string][]>,
@@ -816,7 +817,7 @@ export class Walkthrough {
     this.realIdx = i;
     const img = this.ui!.querySelector('.w-real-img') as HTMLImageElement;
     if (show) this.ui!.classList.add('w-realmode');
-    const src = `${BASE}/real/${s.key}${IS_MOBILE ? '_m' : ''}.webp?v=${__BUILD__}`;
+    const src = ver(`${BASE}/real/${s.key}${IS_MOBILE ? '_m' : ''}.webp`);
     if (!img.src.endsWith(src)) { img.classList.remove('in'); img.src = src; }
     (this.ui!.querySelector('.w-real-cap b') as HTMLElement).textContent = [roomName(this.rooms.find((r) => r.id === s.room)?.name ?? ''), s.label?.includes('·') ? viewBit(s.label.split('·')[1].trim()) : ''].filter(Boolean).join(', ');
     this.keys.clear(); this.joy.set(0, 0); this.vel.set(0, 0);

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Pics } from './tex';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { ver } from '../ver';
 
 /** Royal palms: arching, V-folded fronds cut from scanned leaflets (scripts/leaf_atlas.py), over the modelled trunk. */
 export function makePalmGeometry() {
@@ -25,7 +26,7 @@ export function makePalmGeometry() {
   return mergeGeometries(geos)!;
 }
 export function palmMaterial() {
-  const t = new Pics().load(`./tex/frond.webp?v=${__BUILD__}`); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  const t = new Pics().load(ver(`./tex/frond.webp`)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   const m = new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.35, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.7, envMapIntensity: 0.8 });
   m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;'); };
   m.customProgramCacheKey = () => 'vp-frond';

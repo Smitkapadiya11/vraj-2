@@ -1,3 +1,4 @@
+import './net';
 import './styles.css';
 import './lens.css';
 import * as THREE from 'three';
@@ -27,6 +28,7 @@ import { initSales, closeConsole as sales_closeConsole, cardSalesHtml, cardActsH
 import { lakhTxt } from './sales/pricing';
 import { saveOffline, offlineReady } from './offline';
 import { Lens, streetView, hoursTxt, sunHours } from './ui/lens';
+import { ver } from './ver';
 
 // ------------------------------------------------------------------ setup
 // Where .glb models are stored as hosted blobs (e.g. a sandboxed demo host), index.html maps their paths to blob urls.
@@ -50,7 +52,7 @@ const walk = new Walkthrough(world);
 // photoreal room photos (Higgsfield, from the walkthrough renders): /walk/photo/index.json -> { living: ['living.jpg', ...], ... }
 const PHOTO_KEY: Record<string, string> = { living: 'living', kitchen: 'kitchen', bed2: 'master', bed1: 'bedroom', roadbalcony: 'balcony' };
 let walkPhotos: Record<string, string[]> = {};
-fetch(`./walk/photo/index.json?v=${__BUILD__}`).then((r) => (r.ok ? r.json() : {})).then((j) => (walkPhotos = j)).catch(() => {});
+fetch(ver(`./walk/photo/index.json`)).then((r) => (r.ok ? r.json() : {})).then((j) => (walkPhotos = j)).catch(() => {});
 function openWalkPhotos(key: string, title: string) {
   const list = walkPhotos[key] || [];
   if (!list.length) return;
@@ -156,7 +158,8 @@ campus.load((p) => elev(p * 0.94)).then(async () => {
   ldLine();
   const startFromHash = location.hash.length > 2 || RECOVERED;
   enterBtn.onclick = () => { if (!HOLD) { enter(startFromHash); return; } entered = true; $('#loader').classList.add('done'); startTour(); };
-  if (!HOLD) setTimeout(() => { if (!entered) enter(startFromHash); }, RECOVERED ? 300 : 4500);
+  // straight in: nobody should wait on a finished loader (before, the visitor waited 4.5 s here unless they found the button)
+  if (!HOLD) setTimeout(() => { if (!entered) enter(startFromHash); }, RECOVERED ? 300 : 120);
 }).catch((e) => {
   console.error(e);
   failed = true; ldLine();
@@ -170,13 +173,32 @@ async function enter(fromHash: boolean) {
   entered = true;
   if (fromHash) { $('#loader').classList.add('done'); document.body.classList.remove('opening'); route(); return; }
   await opening();
+  warmFeatures();
   if (S.mode !== 'campus' || S.tower || touring) return;
   if (!safeGet('vp-guided') && !document.body.classList.contains('presenting')) showGuide(); else hint(t('tapTower'));
 }
 
+/** After the visitor is in: quietly fetch what the next taps will need (sample-flat photos, the real balcony view, the 3D flat),
+ *  one after another at low priority, so those features open at once instead of showing a loader. Skipped on data-saver / 2G. */
+let warmed = false;
+function warmFeatures() {
+  if (warmed) return;
+  warmed = true;
+  const net = (navigator as unknown as { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+  if (net?.saveData || /2g/.test(net?.effectiveType ?? '')) return;
+  const idle = (f: () => void, ms: number) => setTimeout(() => ('requestIdleCallback' in window ? requestIdleCallback(f, { timeout: 3000 }) : f()), ms);
+  const img = (u: string) => new Promise<void>((r) => { const i = new Image(); i.decoding = 'async'; i.onload = i.onerror = () => r(); i.src = u; });
+  const get = (u: string) => fetch(u).then((r) => r.blob()).then(() => undefined, () => undefined);
+  idle(async () => {
+    await photoWalk.warm();
+    await img(BALCONY.src);
+    await get(ver(`./models/interior_A.glb`));
+  }, 2500);
+}
+
 /** The opening: an empty plot at first light, then six towers build themselves floor by floor while the camera rises to meet them. */
 let opener: gsap.core.Timeline | null = null;
-function opening() {
+function opening(force = false) {
   const ttl = $('#title');
   ttl.querySelector('b')!.textContent = L(PROJECT_NAME);
   ttl.querySelector('span')!.textContent = tx('6 towers, 14 floors, 336 homes in Sarthana, Surat', '6 ટાવર, 14 માળ, 336 ઘર, સરથાણા, સુરત', '6 टावर, 14 मंज़िलें, 336 घर, सरथाणा, सूरत');
@@ -201,15 +223,18 @@ function opening() {
       frameView();
       res();
     };
-    const cap = setTimeout(() => { if (opener) { opener.kill(); end(); } }, 9500);      // a slow device never waits longer than this for the film
-    const skip = () => { if (opener && opener.time() > 0.8) { opener.kill(); end(); } };
+    const cap = setTimeout(() => { if (opener) { opener.kill(); end(); } }, 5500);      // a slow device never waits longer than this for the film
+    const skip = () => { if (opener && opener.time() > 0.25) { opener.kill(); end(); } };
     $('#loader').classList.add('done');
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { end(); return; }
+    // the film plays on the first visit; after that the visitor lands on the project at once
+    const seen = !force && safeGet('vp-film') === '1' && !document.body.classList.contains('presenting');
+    safeSet('vp-film', '1');
+    if (seen || matchMedia('(prefers-reduced-motion: reduce)').matches) { end(); return; }
     const k = { r: 0, c: 0 };
     campus.rise(0);
-    opener = gsap.timeline({ onComplete: end })
-      .to(k, { r: 1, duration: 4.6, ease: 'none', onUpdate: () => campus.rise(k.r) }, 0.5)
-      .to(k, { c: 1, duration: 6.2, ease: 'power2.inOut', onUpdate: () => {
+    opener = gsap.timeline({ onComplete: end })      // 3.6 s in all (was 6.7 s)
+      .to(k, { r: 1, duration: 2.6, ease: 'none', onUpdate: () => campus.rise(k.r) }, 0.2)
+      .to(k, { c: 1, duration: 3.6, ease: 'power2.inOut', onUpdate: () => {
         // rise in an arc around the corner of the site
         const a = k.c;
         world.camera.position.lerpVectors(from, CAMPUS_POS, a);
@@ -217,8 +242,8 @@ function opening() {
         world.controls.target.lerpVectors(fromT, CAMPUS_TARGET, a);
         world.camera.lookAt(world.controls.target);
       } }, 0.2)
-      .fromTo(ttl, { opacity: 0, y: 26 }, { opacity: 1, y: 0, duration: 1.1, ease: 'power3.out' }, 2.5)
-      .to(ttl, { opacity: 0, duration: 0.6 }, 5.9);
+      .fromTo(ttl, { opacity: 0, y: 26 }, { opacity: 1, y: 0, duration: 0.8, ease: 'power3.out' }, 1.0)
+      .to(ttl, { opacity: 0, duration: 0.5 }, 3.1);
     addEventListener('pointerdown', skip); addEventListener('keydown', skip);
   });
 }
@@ -602,7 +627,7 @@ const BAL_UNIT = UNITS.find((u) => u.tower === BALCONY.tower && u.floor === BALC
 let balReturn: { unit: string | null; tower: string | null; floor: number | null } | null = null;
 let TOUR: Record<string, TourNode> | null = null;
 let tourJob: Promise<Record<string, TourNode> | null> | undefined;
-const tourReady = () => (tourJob ??= fetch(`./site/tour/tour.json?v=${__BUILD__}`).then((r) => (r.ok ? r.json() : null)).then((j) => {
+const tourReady = () => (tourJob ??= fetch(ver(`./site/tour/tour.json`)).then((r) => (r.ok ? r.json() : null)).then((j) => {
   if (!j) return null;
   const rel = (x: string) => (x && x.startsWith('/') ? '.' + x : x);   // relative, so it also works inside a sandboxed host
   const base = rel(IS_MOBILE ? j.mobileBase : j.base);
@@ -1468,7 +1493,7 @@ initSales({
   sun: (u) => [0, 1, 2].map((k) => { const id = u.id + k; let h = SUN.get(id); if (h === undefined) SUN.set(id, (h = sunHours(campus, u, k))); return h; }) as [number, number, number],
   act: assistantAct,
   stage: {
-    opening: () => { entered = true; return opening(); }, drone: () => { if (!touring) void droneTour(); }, stopDrone: stopTour,
+    opening: () => { entered = true; return opening(true); }, drone: () => { if (!touring) void droneTour(); }, stopDrone: stopTour,
     walk: (at) => openWalk(at), leave: () => { quitLens(); if (S.mode === 'interior' || S.mode === 'balcony') closeOverlayMode(); },
     light: (night) => glideHour(night ? EVENING : MORNING, 3),
     lens: (id, sel) => lens.open(id, sel), heatSun: () => document.getElementById('snH')?.click(), view: (id, v) => lens.openView(UNIT_BY_ID.get(id)!, v), ar: () => openAR(),

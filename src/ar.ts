@@ -1,5 +1,6 @@
 /** The whole project as a model on the visitor's own table.
  *  Every device gets the live model; phones that can do augmented reality get the button that places it in the room. */
+import './net';
 import './ar.css';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';

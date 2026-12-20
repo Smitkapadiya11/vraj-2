@@ -11,6 +11,7 @@
 import { IS_MOBILE } from './World';
 import { t, tx, typ } from '../ui/i18n';
 import { icon } from '../ui/icons';
+import { ver, verOf } from '../ver';
 
 type Spot = { key: string; room: string; label: string; pos: [number, number, number]; target: [number, number, number]; hfov: number };
 type Room = { id: string; name: string; rect: [number, number, number, number] };
@@ -51,7 +52,7 @@ export class PhotoWalk {
 
   private load() {
     if (this.loaded) return this.loaded;
-    const v = `?v=${__BUILD__}`;
+    const v = `?v=${verOf('walk/x')}`;
     const j = (u: string) => fetch(u + v).then((r) => { if (!r.ok) throw new Error(`${u} ${r.status}`); return r.json(); });
     this.loaded = Promise.all([j(`${BASE}/real/index.json`), j(`${BASE}/rooms.json`), j(`${BASE}/colliders.json`)]).then(([ri, rj, cj]) => {
       this.spots = ri.spots;
@@ -67,7 +68,7 @@ export class PhotoWalk {
     addEventListener('resize', () => { if (this.active && this.cur >= 0) { this.layout(); this.placeSpots(this.layers[this.front], this.cur); } });
   }
 
-  private src(s: Spot) { return `${BASE}/real/${s.key}${IS_MOBILE ? '_p' : ''}.webp?v=${__BUILD__}`; }
+  private src(s: Spot) { return ver(`${BASE}/real/${s.key}${IS_MOBILE ? '_p' : ''}.webp`); }
   private fetchImg(s: Spot) {
     const u = this.src(s);
     let p = this.cache.get(u);
@@ -77,6 +78,12 @@ export class PhotoWalk {
       this.cache.set(u, p);
     }
     return p;
+  }
+
+  /** fetch the room list and the first photographs in a quiet moment, so the walk-in opens at once when tapped */
+  async warm() {
+    try { await this.load(); } catch { return; }
+    for (const k of ['living', 'balcony']) { const s = this.spots.find((x) => x.key === k); if (s) await this.fetchImg(s).catch(() => undefined); }
   }
 
   async open(at: 'door' | 'balcony' = 'door') {

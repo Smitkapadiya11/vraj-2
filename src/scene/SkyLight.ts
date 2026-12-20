@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ver } from '../ver';
 
 /**
  * How much open sky every point around the plot can see (baked by scripts/skyvis.py, 3 m voxels). It shades the courts
@@ -20,7 +21,7 @@ export function loadSkyVis(done: () => void) {
     t.wrapS = t.wrapT = t.wrapR = THREE.ClampToEdgeWrapping; t.unpackAlignment = 1; t.needsUpdate = true;
     U.tex.value = t; U.k.value = 1; done();
   };
-  im.src = `./tex/skyvis.png?v=${__BUILD__}`;
+  im.src = ver(`./tex/skyvis.png`);
 }
 
 const done = new WeakSet<THREE.Material>();
