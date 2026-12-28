@@ -72,5 +72,6 @@ export const Q = {
   region: ['region_2k', 'region_2k', 'region_4k'][TIER],
   flora: TIER,
   bloom: TIER > 0,
+  contact: TIER === 2,                    // soft shade where surfaces meet
   aniso: [2, 4, 8][TIER],
 };

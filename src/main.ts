@@ -122,10 +122,11 @@ const shortlist = new Set<string>(JSON.parse(safeGet('vp-short') || '[]'));
 function safeGet(k: string) { try { return localStorage.getItem(k); } catch { return null; } }
 function safeSet(k: string, v: string) { try { localStorage.setItem(k, v); } catch { /* ignore */ } }
 
-const MORNING = World.morningHour(10), EVENING = 19.6;      // first light rakes across the road and garden faces; dusk lights the windows
+if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__vp = { world, setHour: (h: number) => setHour(h) };
+const MORNING = World.morningHour(8), EVENING = 19.6;      // first light rakes across the road and garden faces; dusk lights the windows
 const narrow = () => innerWidth <= 900;
-const CAMPUS_TARGET = new THREE.Vector3(2, 20, 0);
-const CAMPUS_POS = IS_MOBILE && innerWidth < innerHeight ? new THREE.Vector3(182, 92, 138) : new THREE.Vector3(150, 66, 116);
+const CAMPUS_TARGET = new THREE.Vector3(4, 23, 1);
+const CAMPUS_POS = IS_MOBILE && innerWidth < innerHeight ? new THREE.Vector3(196, 48, -88) : new THREE.Vector3(150, 32, -64);      // a photographer's height across the road: both road towers, their sunlit fronts, sky behind
 const CLEAR = 30;      // metres around the camera kept free of neighbouring buildings while a tower is open (those in the way sink by themselves)
 const GH = SITE.groundH, FH = SITE.floorH, NF = SITE.floors;
 const fmtINR = (n: number) => '₹' + Math.round(n).toLocaleString('en-IN');
@@ -175,7 +176,7 @@ async function enter(fromHash: boolean) {
   await opening();
   warmFeatures();
   if (S.mode !== 'campus' || S.tower || touring) return;
-  if (!safeGet('vp-guided') && !document.body.classList.contains('presenting')) showGuide(); else hint(t('tapTower'));
+  if (!safeGet('vp-guided') && !document.body.classList.contains('presenting')) showWelcome(); else hint(t('tapTower'));
 }
 
 /** After the visitor is in: quietly fetch what the next taps will need (sample-flat photos, the real balcony view, the 3D flat),
@@ -205,7 +206,7 @@ function opening(force = false) {
   document.body.classList.add('opening');
   world.stopFlight();
   opener?.kill();
-  const from = new THREE.Vector3(60, 6.5, 112), fromT = new THREE.Vector3(8, 19, 4);      // standing on the 100 ft road
+  const from = new THREE.Vector3(66, 5.5, -104), fromT = new THREE.Vector3(12, 19, -6);      // standing on the 100 ft road
   world.camera.position.copy(from); world.controls.target.copy(fromT);
   world.controls.enabled = false;
   frameView(true);
@@ -811,9 +812,9 @@ let touring = false;
 type Key = { p: [number, number, number]; t: [number, number, number]; c: number };
 const TOUR_KEYS: Key[] = [
   { p: [CAMPUS_POS.x, CAMPUS_POS.y, CAMPUS_POS.z], t: [CAMPUS_TARGET.x, CAMPUS_TARGET.y, CAMPUS_TARGET.z], c: 0 },   // straight from what the visitor is looking at
-  { p: [138, 52, 84], t: [12, 22, 0], c: 0 },
-  { p: [110, 34, 46], t: [40, 10, 0], c: 1 },          // descend to the 100 ft road
-  { p: [82, 11, 12], t: [42, 6, 0], c: 1 },            // entrance gate & signage
+  { p: [132, 34, -54], t: [12, 22, 0], c: 0 },
+  { p: [106, 24, -32], t: [40, 10, 0], c: 1 },          // descend to the 100 ft road
+  { p: [82, 11, -8], t: [42, 6, 0], c: 1 },            // entrance gate & signage
   { p: [64, 12, 0], t: [10, 12, 0], c: 2 },            // line up with the gap between towers A and B
   { p: [30, 13, 0], t: [-20, 11, 0], c: 2 },           // fly through between A and B
   { p: [0, 14, 0], t: [-40, 9, 0], c: 3 },             // over the central garden
@@ -1394,8 +1395,27 @@ function openMore() {
   };
   renderTabs();
 }
+/** first visit: the project itself is the welcome. One slim bar offers the three things worth doing; nothing covers the towers. */
+function showWelcome() {
+  const g = $('#guide');
+  g.className = 'strip'; document.body.classList.add('welcome');
+  g.innerHTML = `<div class="strip-in panel" role="region" aria-label="${t('howTo')}"><b>${t('tapTower')}</b>
+    <button class="btn primary" id="wTour">${icon('play')}${t('tabDrone')}</button>
+    <button class="btn" id="wEve">${icon('moon')}${tx('Evening', 'સાંજ', 'शाम')}</button>
+    <button class="btn" id="wIn">${icon('door')}${t('tabBalcony')}</button>
+    <button class="wx" id="wX" aria-label="${t('close')}">${icon('x')}</button></div>`;
+  gsap.fromTo(g.firstElementChild, { y: 16, opacity: 0 }, { y: 0, opacity: 1, duration: 0.6, ease: 'power3.out' });
+  const bye = () => { g.className = 'hidden'; document.body.classList.remove('welcome'); safeSet('vp-guided', '1'); canvas.removeEventListener('pointerup', tapped); };
+  const tapped = () => { if (S.tower) bye(); };
+  canvas.addEventListener('pointerup', tapped);
+  $('#wTour').onclick = () => { bye(); droneTour(); };
+  $('#wEve').onclick = () => { bye(); glideHour(EVENING, 2.6); };
+  $('#wIn').onclick = () => { bye(); openWalk('door'); };
+  $('#wX').onclick = bye;
+}
 function showGuide() {
   const g = $('#guide');
+  g.className = ''; document.body.classList.remove('welcome');
   const steps: [string, string, string][] = [
     ['drone', t('step1t'), t('step1d')],
     ['building', t('step2t'), t('step2d')],

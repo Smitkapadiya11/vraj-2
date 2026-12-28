@@ -68,6 +68,8 @@ export class Campus {
   overlay = new THREE.Group();
   heat = new THREE.Group();     // Sales OS demand heatmap (one translucent volume per flat)
   nightUniform = { value: 0 };
+  /** the colour of the sky just above the land, mirrored in the windows */
+  horizon = { value: new THREE.Color(0.62, 0.72, 0.82) };
   timeUniform = { value: 0 };
   lampLights: THREE.PointLight[] = [];
   private glassMat?: THREE.MeshStandardMaterial;
@@ -172,7 +174,7 @@ export class Campus {
     const night = this.nightUniform;
     m.userData.winShader = true;
     m.onBeforeCompile = (sh) => {
-      sh.uniforms.uNight = night;
+      sh.uniforms.uNight = night; sh.uniforms.uHorizon = this.horizon;
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vWinP;\nvarying vec3 vWinN;')
         .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -183,25 +185,43 @@ export class Campus {
           vWinP = (modelMatrix * winP).xyz; vWinN = normal;`);
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', `#include <common>
-          varying vec3 vWinP; varying vec3 vWinN; uniform float uNight;
+          varying vec3 vWinP; varying vec3 vWinN; uniform float uNight; uniform vec3 uHorizon;
           float winHash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
           // one random value per window bay and floor: some homes are lit, some dark, like a real evening
           float along = abs(vWinN.x) > 0.5 ? vWinP.z : vWinP.x;
           vec3 bay = vec3(floor(along / 2.6), floor((vWinP.y - ${GH.toFixed(2)}) / ${FH.toFixed(2)}), floor(dot(vWinP.xz, vec2(abs(vWinN.x), abs(vWinN.z))) / 9.0));
           float vWin = winHash(bay);
-          float lit = step(0.42, vWin);
+          float lit = step(0.5, vWin);
           vec3 warm = mix(vec3(1.0, 0.72, 0.42), vec3(1.0, 0.86, 0.66), fract(vWin * 13.7));
-          totalEmissiveRadiance += warm * lit * uNight * (0.35 + 0.75 * fract(vWin * 5.3));
           // daytime: a hint of curtains / interiors behind some panes so the glass isn't a flat black void
-          float cur = step(0.45, fract(vWin * 3.7));
-          vec3 drape = mix(vec3(0.42, 0.38, 0.33), vec3(0.78, 0.74, 0.67), fract(vWin * 29.1));
-          totalEmissiveRadiance += drape * cur * (1.0 - uNight) * 0.05;
+          vec3 gV = normalize(vWinP - cameraPosition);
+          // look into the room: a box behind each window bay (walls, ceiling, floor), found by following the line of sight
+          vec3 rN = abs(vWinN.x) > 0.5 ? vec3(sign(vWinN.x), 0.0, 0.0) : vec3(0.0, 0.0, sign(vWinN.z));
+          float rD = max(1e-3, -dot(gV, rN)), rS = abs(vWinN.x) > 0.5 ? gV.z : gV.x;
+          vec2 rP = vec2(fract(along / 2.6) * 2.6, fract((vWinP.y - ${GH.toFixed(2)}) / ${FH.toFixed(2)}) * ${FH.toFixed(2)});
+          float rTx = rS > 0.0 ? (2.6 - rP.x) / max(rS, 1e-3) : rP.x / max(-rS, 1e-3);
+          float rTy = gV.y > 0.0 ? (${FH.toFixed(2)} - rP.y) / max(gV.y, 1e-3) : rP.y / max(-gV.y, 1e-3);
+          float rT = min(min(rTx, rTy), 3.8 / rD), rIn = rT * rD;
+          vec3 wallC = mix(vec3(0.62, 0.57, 0.5), vec3(0.5, 0.53, 0.55), fract(vWin * 19.7));
+          vec3 roomC = rT == rTy ? (gV.y > 0.0 ? vec3(0.7) : vec3(0.36, 0.31, 0.26)) : wallC * (rT == rTx ? 0.8 : 1.0);
+          roomC *= 0.2 * exp(-rIn * 0.42);
+          // curtains drawn part of the way in many homes
+          float cw = 0.16 + 0.34 * fract(vWin * 7.9), cx = min(rP.x, 2.6 - rP.x) / 1.3, cur = step(0.38, fract(vWin * 3.7)) * step(cx, cw);
+          vec3 drape = mix(vec3(0.44, 0.4, 0.35), vec3(0.8, 0.77, 0.71), fract(vWin * 29.1)) * (0.72 + 0.28 * sin(rP.x * 46.0));
+          float dayK = (1.0 - uNight) * (0.55 + 0.45 * clamp(rD, 0.0, 1.0));
+          totalEmissiveRadiance += mix(roomC, drape * 0.24, cur) * dayK;
+          // evening: the lamp hangs in the room, so the back wall and ceiling glow, corners fall away and drawn curtains shine softly
+          vec3 rH = vec3(rP + vec2(rS, gV.y) * rT, rIn); float lampD = length((rH - vec3(1.3, 2.35, 1.9)) * vec3(0.8, 1.0, 0.8));
+          vec3 glow = (rT == rTy && gV.y > 0.0 ? vec3(0.95) : wallC * 1.35) * (0.22 + 1.25 / (1.0 + 1.5 * lampD * lampD));
+          float tv = step(0.93, fract(vWin * 61.3));                      // here and there a television
+          totalEmissiveRadiance += mix(mix(glow, drape * 0.5, cur) * warm, glow * vec3(0.35, 0.55, 1.0), tv) * lit * uNight * (0.5 + 0.8 * fract(vWin * 5.3));
           // each pane hangs a hair out of true, so the sky breaks up differently in every window
           vec3 gN = normalize(vWinN + (vec3(fract(vWin * 17.3), fract(vWin * 41.9), fract(vWin * 71.1)) - 0.5) * 0.07);
-          vec3 gV = normalize(vWinP - cameraPosition), gR = reflect(gV, gN);
-          float gF = 0.1 + 0.9 * pow(1.0 - clamp(abs(dot(gV, gN)), 0.0, 1.0), 4.0);
-          vec3 gS = mix(vec3(0.62, 0.72, 0.82), vec3(0.16, 0.34, 0.62), smoothstep(0.0, 0.55, gR.y));
+          vec3 gR = reflect(gV, gN);
+          float gF = 0.13 + 0.87 * pow(1.0 - clamp(abs(dot(gV, gN)), 0.0, 1.0), 4.0);
+          vec3 gS = mix(uHorizon, vec3(0.2, 0.4, 0.7), smoothstep(0.0, 0.5, gR.y));
+          float gC = sin(gR.x * 7.0 + gR.z * 3.0) * sin(gR.z * 9.0 - gR.y * 11.0) * 0.5 + 0.5; gS = mix(gS, vec3(0.93, 0.92, 0.9), smoothstep(0.62, 0.95, gC) * 0.5);      // thin cloud in the panes
           float ridge = 0.07 + 0.05 * sin(gR.x * 21.0) + 0.04 * sin(gR.z * 37.0 + gR.x * 9.0);          // the skyline opposite
           gS = mix(vec3(0.16, 0.165, 0.15), gS, smoothstep(ridge - 0.012, ridge + 0.012, gR.y));
           totalEmissiveRadiance += gS * gF * (1.0 - uNight) * 0.85;`);
@@ -504,6 +524,7 @@ export class Campus {
 
   setNight(n: number) {
     this.nightUniform.value = n;
+    const fog = this.world.scene.fog as THREE.FogExp2 | null; if (fog) this.horizon.value.copy(fog.color).multiplyScalar(0.85);
     this.street?.setNight(n); this.garden?.setNight(n);
     this.root.traverse((o) => {
       const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;

@@ -147,7 +147,7 @@ export function leafMaterial() {
           vec4 leaf = texture2D(map, vMapUv);
           leaf.a *= 1.0 + 0.9 * clamp((vFar - 30.0) / 260.0, 0.0, 1.0);      // keep crowns full when the leaves shrink below a pixel
           diffuseColor *= leaf;
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), 0.2) * 0.94;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), 0.3) * vec3(0.96, 0.9, 0.84);      // neem and gulmohar in winter dust, not garden-centre green
         }`)
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')       // round volume: never flip the back of a card
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -170,7 +170,7 @@ export function plant(kind: Kind, detail: 0 | 1 | 2, v: number[], mat: THREE.Mat
     const x = v[i * 3], z = v[i * 3 + 1], s = v[i * 3 + 2], r = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453, h = r - Math.floor(r);
     q.setFromAxisAngle(up, h * Math.PI * 2);
     im.setMatrixAt(i, m.compose(p.set(x, 0, z), q, sc.set(s, s * (0.88 + h * 0.28), s)));
-    const b = 0.82 + h * 0.36; col.setRGB(b * (0.98 + (h - 0.5) * 0.16), b, b * (1 - (h - 0.5) * 0.2)); im.setColorAt(i, col);
+    const b = 0.72 + h * 0.5; col.setRGB(b * (1.0 + (h - 0.4) * 0.34), b, b * (1 - (h - 0.5) * 0.36)); im.setColorAt(i, col);
   }
   im.castShadow = shadows; im.receiveShadow = true; im.frustumCulled = false;
   return im;

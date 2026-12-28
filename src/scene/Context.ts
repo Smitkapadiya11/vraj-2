@@ -272,9 +272,9 @@ float band(float x, float a, float b, float w){ return smoothstep(a - w, a + w, 
   win = max(win, rec * 0.8 * band(lx, 0.3, 0.86, fw.x));
   vec3 avg = mix(wall, glass, mix(0.3, 0.12, shed) * (1.0 - para));
   diffuseColor.rgb = mix(c, avg, aa);
-  float lit = step(0.6, hh(vec3(mod(bay, 64.0), fl, floor(seed * 97.0 + 0.5)))) * win;`)
+  float lit = step(0.7, hh(vec3(mod(bay, 64.0), fl, floor(seed * 97.0 + 0.5)))) * win;`)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.12, win * (1.0 - aa));')
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vec3(1.0, 0.72, 0.42) * 0.8 * uNight * mix(lit, 0.1, aa);');
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += mix(vec3(1.0, 0.66, 0.34), vec3(1.0, 0.84, 0.62), r1) * uNight * mix(lit * (0.12 + 0.75 * r2 * r2) * (0.55 + 0.6 * clamp(wq.y, 0.0, 1.0)) * (1.0 - 0.7 * max(mull, bord)), 0.07, aa);');
     });
   }
 

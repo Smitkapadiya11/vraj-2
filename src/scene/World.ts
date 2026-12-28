@@ -9,12 +9,13 @@ import gsap from 'gsap';
 import { sunPosition, istDate } from './sun';
 import { SITE } from '../data/project';
 import { Q, TIER, TOUCH } from '../quality';
+import { ContactPass, filmTone } from './Film';
 
 export const LITE = new URLSearchParams(location.search).has('lite');
 if (LITE) gsap.ticker.lagSmoothing(0);
 const SHADOW_R = 112;
 const MOON = new THREE.Vector3(0.55, 0.72, 0.42).normalize();
-const DUSK_AZ = new THREE.Vector3(-0.75, 0.05, -0.65).normalize();   // last light, behind the towers from the opening view
+const DUSK_AZ = new THREE.Vector3(-0.92, 0.05, 0.38).normalize();   // last light where the winter sun really sets over Surat, behind the towers from the opening view
 const SHADOW_C = new THREE.Vector3(14, 0, 0); // campus centre (plot + road)
 export const IS_MOBILE = TOUCH;
 
@@ -59,6 +60,7 @@ export class World {
   controls: OrbitControls;
   composer: EffectComposer;
   bloom: UnrealBloomPass;
+  private contact?: ContactPass;
   sky = new Sky();
   sun = new THREE.DirectionalLight(0xfff1dc, 3.2);
   hemi = new THREE.HemisphereLight(0xcfe3ff, 0x8a7a64, 0.5);
@@ -77,6 +79,7 @@ export class World {
   /** sharpness within the pixel budget of this device (a 4K screen would otherwise need a gigabyte of graphics memory) */
   private dpr() { return LITE ? 0.5 : Math.min(devicePixelRatio, Q.dpr, Math.max(0.6, Math.sqrt(Q.pixels / Math.max(1, innerWidth * innerHeight)))) * this.dprScale; }
   onSunChange: (() => void)[] = [];
+  private film = false;
 
   constructor(public canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', alpha: false });
@@ -85,7 +88,9 @@ export class World {
     this.renderer.setSize(innerWidth, innerHeight, false);
     // Khronos PBR Neutral keeps material colours true (white plaster stays white, charcoal stays charcoal)
     const tm = new URLSearchParams(location.search).get('tm');
-    this.renderer.toneMapping = tm === 'aces' ? THREE.ACESFilmicToneMapping : tm === 'agx' ? THREE.AgXToneMapping : THREE.NeutralToneMapping;
+    // …seen through a film curve (Film.ts), so light and shade read like a photograph
+    this.film = !tm && filmTone();
+    this.renderer.toneMapping = tm === 'aces' ? THREE.ACESFilmicToneMapping : tm === 'agx' ? THREE.AgXToneMapping : this.film ? THREE.CustomToneMapping : THREE.NeutralToneMapping;
     this.renderer.toneMappingExposure = 1;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = !LITE;
@@ -135,10 +140,12 @@ export class World {
 
     // post
     // multisampled target: without it post-processing renders with no anti-aliasing at all (jagged railings)
-    this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: LITE ? 0 : Q.msaa }));
+    const depth = Q.contact && !LITE;
+    this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: LITE ? 0 : Q.msaa, ...(depth ? { depthTexture: new THREE.DepthTexture(innerWidth, innerHeight, THREE.FloatType) } : {}) }));
     this.composer.setPixelRatio(this.renderer.getPixelRatio());
     this.composer.setSize(innerWidth, innerHeight);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
+    if (depth) { this.contact = new ContactPass(this.camera, () => (this.scene.fog as THREE.FogExp2).density); this.composer.addPass(this.contact); }
     this.bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.35, 0.5, 0.92);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
@@ -226,19 +233,20 @@ export class World {
     const warm = THREE.MathUtils.clamp(1 - elev / 25, 0, 1);
     if (elev > 0.6) {
       this.sunDir.copy(dir);
-      this.sun.intensity = 2.75 * THREE.MathUtils.clamp(elev / 7, 0, 1);
-      this.sun.color.setRGB(1, 0.945 - 0.05 * warm - 0.11 * warm * warm * warm, 0.87 - 0.13 * warm - 0.24 * warm * warm * warm);
+      this.sun.intensity = 3.35 * THREE.MathUtils.clamp(elev / 6, 0, 1);
+      this.sun.color.setRGB(1, 0.94 - 0.09 * warm - 0.13 * warm * warm * warm, 0.86 - 0.24 * warm - 0.24 * warm * warm * warm);
     } else {
       // after sunset a soft moon takes over the key light, so the architecture still reads
       this.sunDir.copy(MOON);
       this.sun.intensity = 0.75 * this.night;
       this.sun.color.setRGB(0.55, 0.68, 1);
     }
-    this.hemi.intensity = 1.35 - 0.45 * this.night;
+    this.hemi.intensity = 1.16 - 0.26 * this.night;      // the sun leads: shade is shade, with the sky's colour in it
     // neutral sky fill + warm ground bounce: shaded facades read as soft grey, not icy blue
-    this.hemi.color.setRGB(0.93 - 0.63 * this.night, 0.95 - 0.5 * this.night, 1.0 - 0.15 * this.night);
+    this.hemi.color.setRGB(0.8 - 0.5 * this.night, 0.89 - 0.44 * this.night, 1.0 - 0.15 * this.night);
     this.hemi.groundColor.setRGB(0.62 * day + 0.1, 0.53 * day + 0.1, 0.42 * day + 0.16);
-    this.renderer.toneMappingExposure = (this.renderer.toneMapping === THREE.NeutralToneMapping ? 0.94 : 0.9) + 0.44 * this.night;
+    this.renderer.toneMappingExposure = (this.film ? 0.98 : this.renderer.toneMapping === THREE.NeutralToneMapping ? 0.94 : 0.9) + 0.44 * this.night;
+    if (this.contact) this.contact.strength = 1 - 0.45 * this.night;
     const fog = this.scene.fog as THREE.FogExp2;
     // haze takes the sky's horizon tint: pale blue-grey at noon, warm gold near sunrise/sunset, deep blue at night
     fog.color.setRGB(0.86, 0.93, 1.0).lerp(new THREE.Color().setRGB(1.08, 0.93, 0.78), 0.8 * warm * warm + 0.06 * warm)
