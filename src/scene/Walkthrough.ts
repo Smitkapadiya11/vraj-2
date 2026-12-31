@@ -35,6 +35,12 @@ const R = 0.16;               // body radius (m): furnished 2 BHK homes are snug
 const CELL = 0.05;             // nav-grid cell (m)
 const WALK = 1.35, RUN = 2.5; // m/s
 
+/** rooms where the best place to stand was chosen by eye: x, y, looking at x, y, tilt (plan metres) */
+const VIEWS: Record<string, [number, number, number, number, number]> = {
+  'A/bed2': [-3.2, -1.2, -0.9, -1.75, -0.1], 'A/ctoilet': [-1.1, 1.7, -1.14, 3.3, -0.36], 'C/ctoilet': [1.25, 2.2, 0.72, 2.9, -0.46],
+  'A/balcony': [-4.95, -2.5, -5.4, -6, -0.14], 'C/balcony': [4.3, -2.65, 4.45, -6, -0.12],
+};
+
 export class Walkthrough {
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.03, 2000);
@@ -507,8 +513,10 @@ export class Walkthrough {
       let seen = 0; for (const g of goals) { eye.set(c.p.x, EYE, c.p.y); dir.copy(g).sub(eye); const gd = dir.length(); ray.set(eye, dir.normalize()); ray.far = gd; ray.near = 0.05; if ((ray.intersectObjects(solid, false)[0]?.distance ?? gd) > gd - 0.3) seen++; }
       const v = c.s + open + seen / Math.max(1, goals.length) * 3; if (v > bs) { bs = v; best = c.p; }
     }
+    const own = VIEWS[`${this.flat?.type}/${r.id}`];
+    if (own) { let bd = 1e9; const q = new THREE.Vector2(own[0], -own[1]); for (let j = 0; j < this.gh; j++) for (let i = 0; i < this.gw; i++) if (this.ok(i, j)) { const c = this.centre(i, j), d = c.distanceTo(q); if (d < bd) { bd = d; best = c; } } look.set(own[2], -own[3]); }
     if (!best) return;
-    this.tilt = /toilet/.test(r.id) ? -0.34 : /balcony/.test(r.id) ? -0.1 : -0.06;
+    this.tilt = own?.[4] ?? (/toilet/.test(r.id) ? -0.34 : /balcony/.test(r.id) ? -0.1 : -0.06);
     this.walkTo(best, Math.atan2(-(look.x - best.x), -(look.y - best.y)));
   }
 
