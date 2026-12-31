@@ -78,7 +78,7 @@ export class Shell {
 
   // ------------------------------------------------------------------ drone
   fly() {
-    if (this.drone.active) return; this.orbit(0); this.hover(null);
+    if (this.drone.active) return; this.orbit(0); this.hover(null); if (this.a.tower() || this.a.lensOn()) { this.a.campus(); setTimeout(() => this.fly(), 2700); return; }      // take off from a clear spot, not between two balconies
     document.body.classList.add('flying'); const c = $('#cockpit'); c.classList.remove('hidden');
     const M: [DroneMode, string][] = [['cine', tx('Cine', 'સિને', 'सिने')], ['sport', tx('Sport', 'સ્પોર્ટ', 'स्पोर्ट')], ['free', tx('Freestyle', 'ફ્રીસ્ટાઇલ', 'फ़्रीस्टाइल')]];
     c.innerHTML = `<div class="cp-top"><button class="pill" id="cpX">${icon('back')}${tx('Exit drone', 'ડ્રોન બંધ', 'ड्रोन बंद')}</button><div class="glass seg">${M.map(([k, n]) => `<button data-m="${k}" class="${k === this.drone.mode ? 'on' : ''}">${n}</button>`).join('')}</div><div class="glass seg"><button id="cpP" aria-label="${tx('Take a photo', 'ફોટો પાડો', 'फ़ोटो लें')}">${icon('cam')}</button><button id="cpR" aria-label="${t('reset')}">${icon('reset')}</button></div></div>

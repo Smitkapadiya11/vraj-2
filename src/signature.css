@@ -121,3 +121,6 @@ body.walking #sub, body.walking #rail, body.walking #foot, body.walking #shots, 
 html.walk-land .w-foot, body.touch .w-foot { left: auto; right: var(--edge); transform: none; justify-items: end; } body.touch .w-chips { max-width: 62vmax; } body.touch .w-clock .ck-p button:nth-child(n + 2) { display: none; } body.touch .w-clock .clock { width: 300px; height: 40px; }
 
 @media (max-width: 1180px) and (min-width: 700px) { .w-foot { left: auto; right: var(--edge); transform: none; justify-items: end; } }
+
+.cp-top .seg { flex: 0 0 auto; width: auto; position: static; inset: auto; }
+#modal .sheet:has(.plansheet) { background: #1a2728; }

@@ -163,6 +163,7 @@ export class Campus {
       };
       m.customProgramCacheKey = () => 'vp-solar';
     }
+    if (['plaster', 'white', 'wallw', 'charcoal', 'lightgrey', 'wood', 'rust', 'ceiling'].includes(n) && !m.userData.wash) this.washAtNight(m, n === 'charcoal' ? 2.6 : n === 'wood' || n === 'rust' ? 1.6 : 0.8);
     if (n === 'water') { m.metalness = 0.6; m.roughness = 0.03; m.color.set(0x2a6a80); }
     if (n === 'gold') { m.emissiveIntensity = 0; m.userData.nightEmissive = 1.4; }
     if (n === 'lobbyglow' || n === 'lamphead' || n === 'headlight' || n === 'taillight') {
@@ -172,6 +173,29 @@ export class Campus {
     if (n.startsWith('leaf') || n === 'frond' || n.startsWith('canopy') || n.startsWith('hedge') || n === 'lawn' || n === 'lawn2') {
       m.roughness = 0.9; m.envMapIntensity = 0.7;
     }
+  }
+
+  /** architectural lighting after dark: uplights graze the charcoal piers, balcony soffits glow, a soft band crowns the roof */
+  private washAtNight(m: THREE.MeshStandardMaterial, k: number) {
+    m.userData.wash = true; const night = this.nightUniform;
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uNightW = night;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWaP, vWaN;').replace('#include <begin_vertex>', `#include <begin_vertex>
+        vec4 waP = vec4(position, 1.0); vec3 waN = normal;
+        #ifdef USE_INSTANCING
+          waP = instanceMatrix * waP; waN = mat3(instanceMatrix) * waN;
+        #endif
+        vWaP = (modelMatrix * waP).xyz; vWaN = mat3(modelMatrix) * waN;`);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWaP, vWaN; uniform float uNightW;').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        if (uNightW > 0.01) {
+          vec3 wn = normalize(vWaN); float side = 1.0 - abs(wn.y), top = ${(SITE.groundH + SITE.floors * SITE.floorH).toFixed(1)};
+          float up = side * (exp(-max(vWaP.y - 0.5, 0.0) / 11.0) * 0.95 + exp(-max(top - vWaP.y, 0.0) / 4.0) * 0.45) * ${k.toFixed(2)};
+          float ly = fract((vWaP.y - ${SITE.groundH.toFixed(2)}) / ${SITE.floorH.toFixed(2)});
+          float soffit = max(-wn.y, 0.0) * 0.55 + side * smoothstep(0.35, 1.0, ly) * 0.10 * step(${SITE.groundH.toFixed(1)}, vWaP.y);
+          totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.66, 0.36) * (up + soffit) * uNightW * 0.62;
+        }`);
+    };
+    m.customProgramCacheKey = () => `vp-wash${k}`;
   }
 
   /** rooms photographed from their windows in Blender (blender/signature/rooms_views.py): 4 x 2 pictures */
