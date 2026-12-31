@@ -11,7 +11,7 @@ function folderHash(dir: string) {
   try { walk(dir); } catch { return BUILD; }
   return h.digest('hex').slice(0, 10);
 }
-const ASSET_V = Object.fromEntries(['models', 'tex', 'map', 'walk', 'site/tour'].map((d) => [d, folderHash(join('public', d))]));
+const ASSET_V = Object.fromEntries(['models', 'tex', 'map', 'flat', 'walk', 'site/tour'].map((d) => [d, folderHash(join('public', d))]));
 
 /** writes the offline file list and stamps the service worker with this build */
 function offline(): Plugin {

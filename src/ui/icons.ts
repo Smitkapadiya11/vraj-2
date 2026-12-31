@@ -60,6 +60,14 @@ const P: Record<string, string> = {
   health: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8M8 12h8"/>',
   bag: '<path d="M5 8h14l1 13H4z"/><path d="M9 8V6a3 3 0 016 0v2"/>',
   ar: '<path d="M12 7l5 2.8v5.4L12 18l-5-2.8V9.8z"/><path d="M12 12.5V18M17 9.8l-5 2.7-5-2.7M3 8V4h4M17 4h4v4M21 16v4h-4M7 20H3v-4"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>',
+  frame: '<path d="M4 9V5a1 1 0 011-1h4M15 4h4a1 1 0 011 1v4M20 15v4a1 1 0 01-1 1h-4M9 20H5a1 1 0 01-1-1v-4"/>',
+  expand: '<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>',
+  layers: '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 12.5l9 5 9-5M3 17l9 5 9-5" opacity=".6"/>',
+  sunrise: '<path d="M3 19h18M6 15a6 6 0 0112 0M12 9V4M9.5 6.2L12 3.8l2.5 2.4M4 12l1.6.9M20 12l-1.6.9"/>',
+  noon: '<circle cx="12" cy="11" r="3.4"/><path d="M12 3.5v2M12 16.5v2M4.5 11h2M17.5 11h2M6.7 5.7l1.4 1.4M15.9 14.9l1.4 1.4M17.3 5.7l-1.4 1.4M8.1 14.9l-1.4 1.4M9 21.5h6"/>',
+  sunset: '<path d="M3 19h18M6 15a6 6 0 0112 0M12 4v5M9.5 6.8L12 9.2l2.5-2.4M4 12l1.6.9M20 12l-1.6.9"/>',
+  dusk: '<path d="M3 19h18M15.5 14.5A5 5 0 119.8 7a4.2 4.2 0 005.7 7.5z"/><path d="M18 5.5v2M17 6.5h2"/>',
   pin: '<path d="M12 22s7-7 7-12a7 7 0 10-14 0c0 5 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/>',
 };
 export const icon = (k: string, cls = '') =>

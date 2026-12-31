@@ -11,6 +11,9 @@ import { leafMaterial, plant, onLeafTexture, breeze } from './Flora';
 import { Street } from './Street';
 import { makeCar } from './Car';
 import { Garden, stripeLawn } from './Garden';
+import { loadFlat, newLight , type Flat, type FlatType } from './FlatModel';
+import { dressBalconies } from './Balconies';
+import { Pics } from './tex';
 
 // CC0 PBR material maps (public/tex, Poly Haven scans recoloured to the site palette by scripts/ext_textures.py).
 // m = metres per tile (UVs are world metres, see blender/bcommon.world_uv); n = normal strength; r = has roughness map.
@@ -44,6 +47,8 @@ loader.setMeshoptDecoder(MeshoptDecoder);
 const GH = SITE.groundH, FH = SITE.floorH, NF = SITE.floors;
 // (East, North) metres -> three (x, z)
 export const toV = (e: number, n: number, y = 0) => new THREE.Vector3(e, y, -n);
+const PICK = new THREE.MeshBasicMaterial({ visible: false }), GOLD = new THREE.MeshBasicMaterial({ color: 0xffcf7d, toneMapped: false }), WHITE = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8 });
+const HIDE = new THREE.Matrix4().makeScale(0, 0, 0);
 export const STATUS_COLOR = { available: 0x2fbf71, hold: 0xf0a43a, sold: 0xd9534f } as const;
 
 /** phones: balcony bars lose their end caps, which no one can see from outside (a third of all railing triangles) */
@@ -58,7 +63,7 @@ function trimCaps(g: THREE.BufferGeometry, w: THREE.Matrix4) {
   }
   g.setIndex(keep);
 }
-interface FloorStack { block: BlockDef; meshes: THREE.InstancedMesh[]; roof: THREE.Object3D; ghost: THREE.Mesh; caps?: THREE.Mesh[] }
+interface FloorStack { block: BlockDef; meshes: THREE.InstancedMesh[]; roof: THREE.Object3D; caps?: THREE.Mesh[] }
 
 export class Campus {
   root = new THREE.Group();
@@ -97,6 +102,7 @@ export class Campus {
     this.buildTowers(towers.scene);
     this.buildProps(props.scene);
     this.buildPickers();
+    this.dress = dressBalconies(BALCONIES as never, UNITS); this.dress.forEach((m) => this.root.add(m));
     this.world.shadows();
   }
 
@@ -135,16 +141,16 @@ export class Campus {
     if (fl) { m.color.set(fl.c); m.roughness = fl.rough; m.metalness = fl.metal ?? 0; }
     if (n === 'glass') {
       // dielectric glass: dark interior head-on, sky reflection rising at grazing angles (Fresnel)
-      m.color.set(0x1c242b); m.metalness = 0.25; m.roughness = 0.04; m.envMapIntensity = 2.4;
+      m.color.set(0x0a0d10); m.metalness = 0; m.roughness = 0.05; m.envMapIntensity = 1.15;
       this.glassMat = m;
     }
-    if (n === 'carglass') { m.metalness = 0.6; m.roughness = 0.05; m.envMapIntensity = 1.6; }
+    if (n === 'carglass') { m.metalness = 0.3; m.roughness = 0.05; m.envMapIntensity = 1.0; }
     if (n === 'railglass') {
-      m.color.set(0xc9d6d8); m.transparent = true; m.opacity = 0.26; m.depthWrite = false;
-      m.metalness = 0.15; m.roughness = 0.04; m.envMapIntensity = 2.0;
+      m.color.set(0x5d7274); m.transparent = true; m.opacity = 0.2; m.depthWrite = false;
+      m.metalness = 0; m.roughness = 0.05; m.envMapIntensity = 1.2;
     }
     if (n === 'solar') {
-      m.metalness = 0.3; m.roughness = 0.2; m.envMapIntensity = 1.5;
+      m.metalness = 0; m.roughness = TIER === 2 ? 0.24 : 0.42; m.envMapIntensity = TIER === 2 ? 0.55 : 0.3;
       // framed panels, 1.1 x 2.2 m, with their cells
       m.onBeforeCompile = (q) => {
         q.vertexShader = q.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vSp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSp = (modelMatrix * vec4(position, 1.0)).xz;');
@@ -152,11 +158,12 @@ export class Campus {
           vec2 pn = vSp / vec2(1.12, 2.24), pf = abs(fract(pn) - 0.5), pw = fwidth(pn);
           float fr = max(smoothstep(0.468 - pw.x, 0.468 + pw.x, pf.x), smoothstep(0.484 - pw.y, 0.484 + pw.y, pf.y));
           vec2 cl = abs(fract(pn * vec2(6.0, 12.0)) - 0.5), cw = fwidth(pn * vec2(6.0, 12.0)); float ce = max(smoothstep(0.45 - cw.x, 0.45 + cw.x, cl.x), smoothstep(0.45 - cw.y, 0.45 + cw.y, cl.y)) * (1.0 - smoothstep(0.2, 0.7, max(cw.x, cw.y)));
-          diffuseColor.rgb = mix(vec3(0.012, 0.03, 0.085), vec3(0.06, 0.1, 0.19), ce * 0.7);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.58, 0.62), fr * (1.0 - smoothstep(0.35, 1.2, max(pw.x, pw.y)) * 0.75));`);
+          diffuseColor.rgb = mix(vec3(0.006, 0.011, 0.028), vec3(0.028, 0.042, 0.075), ce * 0.7);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.32, 0.35), fr * (1.0 - smoothstep(0.35, 1.2, max(pw.x, pw.y)) * 0.75));`);
       };
       m.customProgramCacheKey = () => 'vp-solar';
     }
+    if (['plaster', 'white', 'wallw', 'charcoal', 'lightgrey', 'wood', 'rust', 'ceiling'].includes(n) && !m.userData.wash) this.washAtNight(m, n === 'charcoal' ? 2.6 : n === 'wood' || n === 'rust' ? 1.6 : 0.8);
     if (n === 'water') { m.metalness = 0.6; m.roughness = 0.03; m.color.set(0x2a6a80); }
     if (n === 'gold') { m.emissiveIntensity = 0; m.userData.nightEmissive = 1.4; }
     if (n === 'lobbyglow' || n === 'lamphead' || n === 'headlight' || n === 'taillight') {
@@ -164,15 +171,42 @@ export class Campus {
       m.emissiveIntensity = 0.05;
     }
     if (n.startsWith('leaf') || n === 'frond' || n.startsWith('canopy') || n.startsWith('hedge') || n === 'lawn' || n === 'lawn2') {
-      m.roughness = 0.9; m.envMapIntensity = 0.6;
+      m.roughness = 0.9; m.envMapIntensity = 0.7;
     }
   }
 
+  /** architectural lighting after dark: uplights graze the charcoal piers, balcony soffits glow, a soft band crowns the roof */
+  private washAtNight(m: THREE.MeshStandardMaterial, k: number) {
+    m.userData.wash = true; const night = this.nightUniform;
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uNightW = night;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWaP, vWaN;').replace('#include <begin_vertex>', `#include <begin_vertex>
+        vec4 waP = vec4(position, 1.0); vec3 waN = normal;
+        #ifdef USE_INSTANCING
+          waP = instanceMatrix * waP; waN = mat3(instanceMatrix) * waN;
+        #endif
+        vWaP = (modelMatrix * waP).xyz; vWaN = mat3(modelMatrix) * waN;`);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWaP, vWaN; uniform float uNightW;').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        if (uNightW > 0.01) {
+          vec3 wn = normalize(vWaN); float side = 1.0 - abs(wn.y), top = ${(SITE.groundH + SITE.floors * SITE.floorH).toFixed(1)};
+          float up = side * (exp(-max(vWaP.y - 0.5, 0.0) / 11.0) * 0.95 + exp(-max(top - vWaP.y, 0.0) / 4.0) * 0.45) * ${k.toFixed(2)};
+          float ly = fract((vWaP.y - ${SITE.groundH.toFixed(2)}) / ${SITE.floorH.toFixed(2)});
+          float soffit = max(-wn.y, 0.0) * 0.55 + side * smoothstep(0.35, 1.0, ly) * 0.10 * step(${SITE.groundH.toFixed(1)}, vWaP.y);
+          totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.66, 0.36) * (up + soffit) * uNightW * 0.62;
+        }`);
+    };
+    m.customProgramCacheKey = () => `vp-wash${k}`;
+  }
+
+  /** rooms photographed from their windows in Blender (blender/signature/rooms_views.py): 4 x 2 pictures */
+  private rooms = { value: null as THREE.Texture | null };
+  private roomsOn = { value: 0 };
   private glassShader(m: THREE.MeshStandardMaterial) {
     const night = this.nightUniform;
+    if (!this.rooms.value) { this.rooms.value = new THREE.Texture(); new Pics().load(ver(`./tex/rooms.webp`), (t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.needsUpdate = true; this.rooms.value = t; this.roomsOn.value = 1; this.world.touch(); }); }
     m.userData.winShader = true;
     m.onBeforeCompile = (sh) => {
-      sh.uniforms.uNight = night;
+      sh.uniforms.uNight = night; sh.uniforms.tRooms = this.rooms; sh.uniforms.uRooms = this.roomsOn;
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vWinP;\nvarying vec3 vWinN;')
         .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -183,30 +217,35 @@ export class Campus {
           vWinP = (modelMatrix * winP).xyz; vWinN = normal;`);
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', `#include <common>
-          varying vec3 vWinP; varying vec3 vWinN; uniform float uNight;
+          varying vec3 vWinP; varying vec3 vWinN; uniform float uNight, uRooms; uniform sampler2D tRooms;
           float winHash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }`)
+        // coated double glazing: a clear reflection head-on that turns into a mirror at a glance; each pane hangs a hair out of true
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+          { float pw = abs(vWinN.x) > 0.5 ? vWinP.z : vWinP.x; float ph = winHash(vec3(floor(pw / 0.85), floor((vWinP.y - ${GH.toFixed(2)}) / ${FH.toFixed(2)}), floor(dot(vWinP.xz, vec2(0.11)))));
+            normal = normalize(normal + (viewMatrix * vec4((vec3(fract(ph * 17.3), fract(ph * 41.9), fract(ph * 71.1)) - 0.5) * 0.035, 0.0)).xyz); }`)
+        .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor = vec3(0.13, 0.135, 0.14); material.specularColorBlended = material.specularColor;')
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-          // one random value per window bay and floor: some homes are lit, some dark, like a real evening
-          float along = abs(vWinN.x) > 0.5 ? vWinP.z : vWinP.x;
-          vec3 bay = vec3(floor(along / 2.6), floor((vWinP.y - ${GH.toFixed(2)}) / ${FH.toFixed(2)}), floor(dot(vWinP.xz, vec2(abs(vWinN.x), abs(vWinN.z))) / 9.0));
-          float vWin = winHash(bay);
-          float lit = step(0.42, vWin);
-          vec3 warm = mix(vec3(1.0, 0.72, 0.42), vec3(1.0, 0.86, 0.66), fract(vWin * 13.7));
-          totalEmissiveRadiance += warm * lit * uNight * (0.35 + 0.75 * fract(vWin * 5.3));
-          // daytime: a hint of curtains / interiors behind some panes so the glass isn't a flat black void
-          float cur = step(0.45, fract(vWin * 3.7));
-          vec3 drape = mix(vec3(0.42, 0.38, 0.33), vec3(0.78, 0.74, 0.67), fract(vWin * 29.1));
-          totalEmissiveRadiance += drape * cur * (1.0 - uNight) * 0.05;
-          // each pane hangs a hair out of true, so the sky breaks up differently in every window
-          vec3 gN = normalize(vWinN + (vec3(fract(vWin * 17.3), fract(vWin * 41.9), fract(vWin * 71.1)) - 0.5) * 0.07);
-          vec3 gV = normalize(vWinP - cameraPosition), gR = reflect(gV, gN);
-          float gF = 0.1 + 0.9 * pow(1.0 - clamp(abs(dot(gV, gN)), 0.0, 1.0), 4.0);
-          vec3 gS = mix(vec3(0.62, 0.72, 0.82), vec3(0.16, 0.34, 0.62), smoothstep(0.0, 0.55, gR.y));
-          float ridge = 0.07 + 0.05 * sin(gR.x * 21.0) + 0.04 * sin(gR.z * 37.0 + gR.x * 9.0);          // the skyline opposite
-          gS = mix(vec3(0.16, 0.165, 0.15), gS, smoothstep(ridge - 0.012, ridge + 0.012, gR.y));
-          totalEmissiveRadiance += gS * gF * (1.0 - uNight) * 0.85;`);
+          // a real room behind every window, seen in true perspective from wherever the visitor stands
+          bool ew = abs(vWinN.x) > 0.5; vec3 T = ew ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+          vec3 V = normalize(vWinP - cameraPosition), wn = normalize(vWinN);
+          vec2 cell = vec2((ew ? vWinP.z : vWinP.x) / 3.4 + 0.37, (vWinP.y - ${GH.toFixed(2)}) / ${FH.toFixed(2)});
+          vec3 id = vec3(floor(cell), floor(dot(vWinP.xz, vec2(abs(vWinN.x), abs(vWinN.z))) / 9.0) + (dot(vWinN, vec3(1.0, 0.0, 2.0))));
+          float h = winHash(id), h2 = fract(h * 13.7), h3 = fract(h * 47.3); vec2 ruv = fract(cell); if (h3 > 0.5) ruv.x = 1.0 - ruv.x;
+          float vx = dot(V, T) * (h3 > 0.5 ? -1.0 : 1.0);
+          vec3 tv = vec3(vx / 1.7, V.y / 1.5, max(dot(V, -wn), 0.02) / 2.1); vec3 q = vec3(ruv * 2.0 - 1.0, -1.0), iv = 1.0 / tv, kk = abs(iv) - q * iv; q += min(min(kk.x, kk.y), kk.z) * tv;
+          vec2 ruv2 = clamp(q.xy * (3.4 / (3.4 + (q.z * 0.5 + 0.5) * 4.2)) * 0.5 + 0.5, 0.004, 0.996);
+          float pick = floor(h2 * 7.999); vec2 at = (vec2(mod(pick, 4.0), floor(pick / 4.0)) + ruv2) / vec2(4.0, 2.0);
+          vec3 room = textureGrad(tRooms, at, dFdx(vWinP.xz + vWinP.y) * 0.08, dFdy(vWinP.xz + vWinP.y) * 0.08).rgb * uRooms;
+          room += vec3(0.02, 0.016, 0.012);
+          float drawn = step(0.72, fract(h * 91.7)) * smoothstep(0.0, 0.06, abs(ruv.x - 0.5) - 0.18 * fract(h * 7.1));     // some homes have half drawn their curtains
+          float fold = 0.72 + 0.28 * sin((ew ? vWinP.z : vWinP.x) * 52.0);
+          float on = step(0.34, h) * uNight;
+          vec3 cloth = mix(vec3(0.62, 0.55, 0.46), vec3(0.86, 0.82, 0.74), h2) * fold;
+          vec3 inside = mix(room * mix(0.42, 1.0, uNight) * mix(1.0, step(0.34, h) * (0.7 + 0.7 * h2) + 0.03, uNight), cloth * mix(0.30, 0.55 * step(0.34, h) + 0.02, uNight), drawn * 0.92);
+          float fr = 0.10 + 0.90 * pow(1.0 - clamp(abs(dot(V, wn)), 0.0, 1.0), 4.5);
+          totalEmissiveRadiance += inside * (1.0 - fr) * mix(0.9, 1.35, on);`);
     };
-    m.customProgramCacheKey = () => 'vp-glass';
+    m.customProgramCacheKey = () => 'vp-glass3';
   }
 
   private eachMesh(o: THREE.Object3D, f: (m: THREE.Mesh) => void) {
@@ -290,18 +329,7 @@ export class Campus {
         meshes.push(im);
         this.root.add(im);
       });
-      // ghost volume shown above a sliced floor
-      const [x0, x1, y0, y1] = block.rect;
-      const ghost = new THREE.Mesh(
-        new THREE.BoxGeometry(x1 - x0 + 0.3, 1, y1 - y0 + 0.3),
-        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.07, depthWrite: false }),
-      );
-      ghost.position.copy(toV((x0 + x1) / 2, (y0 + y1) / 2));
-      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(ghost.geometry), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35 }));
-      ghost.add(edges);
-      ghost.visible = false;
-      this.root.add(ghost);
-      this.stacks.push({ block, meshes, roof, ghost, caps });
+      this.stacks.push({ block, meshes, roof, caps });
     }
   }
 
@@ -355,7 +383,7 @@ export class Campus {
     // a handful of real point lights near the entrance for night mood
     for (const [e, n] of [[40, -8], [40, 8], [27, 0], [-10, 0], [-28, 0]]) {
       const l = new THREE.PointLight(0xffc98a, 0, 26, 1.6);
-      l.position.copy(toV(e, n, 4));
+      l.position.copy(toV(e, n, 6.5));
       this.lampLights.push(l);
       this.root.add(l);
     }
@@ -382,6 +410,8 @@ export class Campus {
   }
 
   // ------------------------------------------------------------------ the opening: six towers build themselves, floor by floor
+  /** pots, chairs and hanging green on the balconies; a sliced tower hides those above the cut */
+  private dress: THREE.InstancedMesh[] = [];
   private rising = false; private riseN = 0;
   private riseM = new THREE.Matrix4();
   /** k = 0 (bare plot) … 1 (finished). Each floor plate drops into place on top of the one below. */
@@ -430,26 +460,87 @@ export class Campus {
     this.world.shadows();
   }
 
-  /** Slice: show floors 1..floor for the block containing `tower`; null = show all. */
+  /** Open a floor: the storeys above lift away and the homes of that floor stand furnished under the open sky; null = whole again. */
   slice(tower: string | null, floor: number | null) {
     this.settle();
     this.world.shadows();
     for (const s of this.stacks) {
       const active = tower != null && s.block.towers.includes(tower) && floor != null;
-      const n = active ? floor! : NF;
+      const n = active ? floor! - 1 : NF;
       for (const im of s.meshes) {
         const pf = im.userData.planterFloors as number[] | undefined;
-        im.count = pf ? pf.filter((f) => f <= n - (active ? 1 : 0)).length : n;
+        im.count = pf ? pf.filter((f) => f <= n).length : n;
       }
       s.roof.visible = !active;
       s.caps?.forEach((c) => (c.visible = !active));
-      s.ghost.visible = active;
-      if (active) {
-        const top = GH + n * FH, full = GH + NF * FH + 1.5;
-        s.ghost.scale.y = full - top;
-        s.ghost.position.y = top + (full - top) / 2;
-      }
+      if (active) this.openFloor(s.block, floor!); else if (this.opened?.block === s.block) this.closeFloor();
     }
+    const cut = tower && floor ? { t: this.stacks.find((s) => s.block.towers.includes(tower))!.block, f: floor } : null;
+    for (const im of this.dress) {
+      const hid = im.userData.hid as { b: string; f: number }[], base = im.userData.base as THREE.Matrix4[];
+      hid.forEach((h, i) => im.setMatrixAt(i, cut && h.b === cut.t.id && h.f >= cut.f ? HIDE : base[i])); im.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  // ------------------------------------------------------------------ the open floor
+  light = newLight();
+  private opened?: { block: BlockDef; floor: number; group: THREE.Group };
+  flatBusy?: (on: boolean) => void;
+  /** where a flat of the brochure plan stands in its tower: local x, y up, z towards its balcony */
+  static place(f: FlatDef) {
+    const [x0, x1, y0, y1] = f.rect, d = DIR_VEC[f.face as keyof typeof DIR_VEC], Z = new THREE.Vector3(d[0], 0, -d[1]);
+    const side = f.views[1] ? DIR_VEC[f.views[1].dir as keyof typeof DIR_VEC] : [x0 + x1 < -28 ? 1 : -1, 0];
+    const X = new THREE.Vector3(side[0], 0, -side[1]).multiplyScalar(f.type === 'A' ? -1 : 1);
+    const along = Math.abs(X.x) > 0.5 ? x1 - x0 : y1 - y0, deep = Math.abs(X.x) > 0.5 ? y1 - y0 : x1 - x0;
+    const w = { A: 11.84, B: 10.56, C: 10.72 }[f.type as FlatType], k = Math.min(1.09, along / w), mid = { A: 0.26, B: 0, C: -0.33 }[f.type as FlatType], kz = Math.min(1.04, deep / 7.1);
+    const m = new THREE.Matrix4().makeBasis(X.clone().multiplyScalar(k), new THREE.Vector3(0, 1, 0), Z.clone().multiplyScalar(kz));
+    m.setPosition(toV((x0 + x1) / 2, (y0 + y1) / 2).addScaledVector(X, -mid * k)); return m;      // walls of neighbouring homes meet, never overlap
+  }
+  private openFloor(block: BlockDef, floor: number) {
+    const y = GH + (floor - 1) * FH + 0.32;
+    if (this.opened?.block === block) { this.opened.group.position.y = y; this.opened.floor = floor; return; }
+    this.closeFloor();
+    const group = new THREE.Group(); group.position.y = y; this.root.add(group); this.opened = { block, floor, group };
+    // the slab and the lift lobby
+    const [x0, x1, y0, y1] = block.rect, [cx0, cx1, cy0, cy1] = block.core;
+    const slabM = new THREE.MeshStandardMaterial({ map: tex('white', 3), color: 0xe9e2d6, roughness: 0.9 }), lob = new THREE.MeshStandardMaterial({ map: tex('paver', 2.4), color: 0xe8dcc9, roughness: 0.35 }), wal = new THREE.MeshStandardMaterial({ color: 0xe6ded1, roughness: 0.9 }), cap = new THREE.MeshStandardMaterial({ color: 0x3b2a20, roughness: 0.8 }), steel = new THREE.MeshStandardMaterial({ color: 0xb9a07a, roughness: 0.3, metalness: 1 });
+    const box = (a: number, b: number, c: number, d: number, h0: number, h1: number, m: THREE.Material) => { const g = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(b - a), h1 - h0, Math.abs(d - c)), m); g.position.copy(toV((a + b) / 2, (c + d) / 2, (h0 + h1) / 2)); g.castShadow = g.receiveShadow = true; group.add(g); return g; };
+    box(x0 - 0.15, x1 + 0.15, y0 - 0.15, y1 + 0.15, -0.5, -0.14, slabM);
+    const tall = cy1 - cy0 > cx1 - cx0; box(cx0 - 0.4, cx1 + 0.4, cy0 - 0.4, cy1 + 0.4, -0.14, 0.0, lob);
+    const mx = (cx0 + cx1) / 2, my = (cy0 + cy1) / 2;
+    for (const s of [-1, 1]) {      // two lift shafts and a stair, with brass doors
+      const a = tall ? mx - 1.1 : mx + s * 3 - 1.1, c = tall ? my + s * 2.2 - 0.9 : my - 0.9;
+      for (const [p, q, r, t] of [[a, a + 2.2, c, c + 0.12], [a, a + 2.2, c + 1.7, c + 1.82], [a, a + 0.12, c, c + 1.8], [a + 2.08, a + 2.2, c, c + 1.8]]) { box(p, q, r, t, 0, 2.86, wal); box(p, q, r, t, 2.86, 2.9, cap); }
+      box(a + 0.6, a + 1.6, c + (tall ? (s > 0 ? -0.03 : 1.83) : -0.03), c + (tall ? (s > 0 ? 0 : 1.86) : 0), 0, 2.1, steel);
+      box(a + 0.15, a + 2.05, c + 0.15, c + 1.67, 0, 0.05, cap);
+    }
+    const few = TIER === 0;
+    this.flatBusy?.(true);
+    const types = [...new Set(block.flats.map((f) => f.type as FlatType))];
+    void Promise.allSettled(types.map((t) => loadFlat(t, this.light, 'tower'))).then((rs) => {      // one type that will not load never empties the whole floor
+      const fs = rs.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : [])); this.flatBusy?.(false);
+      if (this.opened?.group !== group) return;
+      block.flats.forEach((f) => {
+        const src = fs.find((x) => x.type === f.type); if (!src) return; const m = src.root.clone(true);
+        m.traverse((o) => { if (/^C\d/.test(o.name)) o.visible = false; if (few && o.name === 'sheer') o.visible = false; });
+        m.matrixAutoUpdate = false; m.matrix.copy(Campus.place(f)); m.userData.flat = f; group.add(m);
+      });
+      group.updateMatrixWorld(true);
+      if (this.world.renderer.compileAsync) void this.world.renderer.compileAsync(group, this.world.camera, this.world.scene).then(() => this.world.shadows()); else this.world.shadows();
+      this.world.shadows();
+    }).catch(() => this.flatBusy?.(false));
+  }
+  /** fetch a flat ahead of time */
+  async warm(t: FlatType) { try { await loadFlat(t, this.light, 'tower'); } catch { /* it will be asked for again when needed */ } }
+  private closeFloor() { if (!this.opened) return; this.opened.group.removeFromParent(); this.opened = undefined; }
+  /** daylight, sunbeam bounce and lamps for the open floor, from the clock */
+  setLight(sunCol: THREE.Color, sunI: number, night: number) {
+    const d = 1 - night;
+    this.light.sky.value.setRGB(0.9, 0.96, 1.05).multiplyScalar(1.15 * d + 0.012);
+    this.light.sun.value.copy(sunCol).multiplyScalar(0.24 * sunI * d);
+    this.light.lamp.value.setRGB(1, 0.9, 0.78).multiplyScalar(0.22 + 0.80 * night);
+    this.light.open.value.setRGB(0.66 * d + 0.02, 0.74 * d + 0.03, 0.86 * d + 0.06).multiplyScalar(1.35); this.light.lift.value = 1 - 0.7 * night;
+    this.light.glow.value = 0.25 + 0.75 * night;
   }
 
   /** Coloured unit volumes for a tower floor */
@@ -458,31 +549,14 @@ export class Campus {
     this.overlay.clear();
     this.unitPick = [];
     if (!tower || !floor) return;
+    const y = GH + (floor - 1) * FH + 0.32;
     for (const u of UNITS.filter((x) => x.tower === tower && x.floor === floor)) {
-      const [x0, x1, y0, y1] = u.flat.rect;
-      const sel = u.id === selected, hov = u.id === hoverId;
-      // translucent plate on the exposed (sliced) floor top + a light volume rising from it
-      const g = new THREE.BoxGeometry(x1 - x0 - 0.2, 0.22, y1 - y0 - 0.2);
-      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({
-        color: STATUS_COLOR[u.status], transparent: true, opacity: sel ? 0.92 : hov ? 0.8 : 0.58, depthWrite: false,
-      }));
-      const top = GH + floor * FH;
-      m.position.copy(toV((x0 + x1) / 2, (y0 + y1) / 2, top + 0.14));
-      m.renderOrder = 5;
-      m.userData.unit = u.id;
-      const e = new THREE.LineSegments(new THREE.EdgesGeometry(g), new THREE.LineBasicMaterial({ color: sel || hov ? 0xffffff : STATUS_COLOR[u.status], transparent: true, opacity: sel ? 1 : 0.9, depthTest: false }));
-      e.renderOrder = 6;
-      m.add(e);
-      if (sel || hov) {
-        const vg = new THREE.BoxGeometry(x1 - x0 + 0.4, FH, y1 - y0 + 0.4);
-        const v = new THREE.Mesh(vg, new THREE.MeshBasicMaterial({ color: STATUS_COLOR[u.status], transparent: true, opacity: sel ? 0.3 : 0.16, depthWrite: false }));
-        v.position.y = FH / 2;
-        const ve = new THREE.LineSegments(new THREE.EdgesGeometry(vg), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 }));
-        v.add(ve);
-        m.add(v);
-      }
-      this.overlay.add(m);
-      this.unitPick.push(m);
+      const [x0, x1, y0, y1] = u.flat.rect, sel = u.id === selected, hov = u.id === hoverId;
+      const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 3, y1 - y0), PICK); m.position.copy(toV((x0 + x1) / 2, (y0 + y1) / 2, y + 1.5)); m.userData.unit = u.id;
+      this.overlay.add(m); this.unitPick.push(m);
+      if (!sel && !hov) continue;
+      const w = sel ? 0.06 : 0.04, mat = sel ? GOLD : WHITE;
+      for (const [a, b, c, d] of [[x0, x1, y0, y0 + w], [x0, x1, y1 - w, y1], [x0, x0 + w, y0, y1], [x1 - w, x1, y0, y1]]) { const l = new THREE.Mesh(new THREE.BoxGeometry(b - a, 0.05, d - c), mat); l.position.copy(toV((a + b) / 2, (c + d) / 2, y + 2.95)); l.renderOrder = 6; this.overlay.add(l); }
     }
   }
 
@@ -511,7 +585,7 @@ export class Campus {
         m.emissiveIntensity = 0.05 + m.userData.nightEmissive * n;
       }
     });
-    this.lampLights.forEach((l) => (l.intensity = 60 * n));
+    this.lampLights.forEach((l) => (l.intensity = 34 * n));
   }
 
   /** Balcony camera pose for a unit + view index */

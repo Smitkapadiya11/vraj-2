@@ -179,16 +179,16 @@ export class Context {
 
   private fadeShader(m: THREE.Material, extra?: (sh: THREE.WebGLProgramParametersWithUniforms) => void) {
     m.onBeforeCompile = (sh) => {
-      sh.uniforms.uClear = this.clear; sh.uniforms.uSink = this.sink; sh.uniforms.uFocus = this.focus;
+      sh.uniforms.uClear = this.clear; sh.uniforms.uSink = this.sink; sh.uniforms.uFocus = this.focus; sh.uniforms.uFocusF = this.focus;
       sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
 varying vec3 vWP; attribute vec3 aK; uniform float uSink; uniform vec3 uFocus;
 float sinkOf() {
   vec2 a = cameraPosition.xz, ab = uFocus.xz - a; float L2 = max(dot(ab, ab), 1.0);
   float t = dot(aK.xy - a, ab) / L2, d = distance(aK.xy, a + ab * clamp(t, 0.0, 1.0));
   float el = (cameraPosition.y - uFocus.y) / distance(cameraPosition, uFocus);
-  return uSink * smoothstep(74.0, 56.0, d) * smoothstep(1.07, 0.96, t) * smoothstep(-0.25, -0.05, t) * smoothstep(0.88, 0.68, el) * smoothstep(9.0, 16.0, aK.z);
+  return uSink * smoothstep(74.0, 56.0, d) * smoothstep(1.07, 0.96, t) * smoothstep(-0.25, -0.05, t) * smoothstep(0.88, 0.68, el) * smoothstep(2.2, 4.5, aK.z);
 }`)
-        .replace('#include <project_vertex>', `vec3 sunk = transformed; float sk = sinkOf() * (aK.z - 1.2);
+        .replace('#include <project_vertex>', `vec3 sunk = transformed; float sk = sinkOf() * (aK.z + 0.6);
 vec4 mvPosition = vec4(transformed, 1.0);
 #ifdef USE_INSTANCING
   mvPosition = instanceMatrix * mvPosition;
@@ -197,7 +197,15 @@ mvPosition.y -= sk;
 mvPosition = modelViewMatrix * mvPosition;
 gl_Position = projectionMatrix * mvPosition;`)
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;\nuniform float uClear;')
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;\nuniform float uClear, uSink; uniform vec3 uFocusF;')
+        .replace('#include <fog_fragment>', `#include <fog_fragment>
+          #ifdef USE_FOG
+            vec3 hz = fogColor;
+            #if defined( TONE_MAPPING )
+              hz = linearToOutputTexel(vec4(toneMapping(hz), 1.0)).rgb;      // phones draw straight to the screen: the haze goes through the same lens as the rest
+            #endif
+            gl_FragColor.rgb = mix(gl_FragColor.rgb, hz, uSink * mix(0.34, 0.58, smoothstep(20.0, 420.0, distance(vWP.xz, uFocusF.xz))));      // the city steps back into the morning haze and leaves the stage to the project
+          #endif`)
         .replace('void main() {', 'void main() {\n if (distance(vWP, cameraPosition) < uClear) discard;');
       extra?.(sh);
     };
@@ -274,7 +282,7 @@ float band(float x, float a, float b, float w){ return smoothstep(a - w, a + w, 
   diffuseColor.rgb = mix(c, avg, aa);
   float lit = step(0.6, hh(vec3(mod(bay, 64.0), fl, floor(seed * 97.0 + 0.5)))) * win;`)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.12, win * (1.0 - aa));')
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vec3(1.0, 0.72, 0.42) * 0.8 * uNight * mix(lit, 0.1, aa);');
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vec3(1.0, 0.70, 0.40) * 0.42 * uNight * mix(lit, 0.1, aa);');
     });
   }
 
