@@ -147,7 +147,7 @@ export function leafMaterial() {
           vec4 leaf = texture2D(map, vMapUv);
           leaf.a *= 1.0 + 0.9 * clamp((vFar - 30.0) / 260.0, 0.0, 1.0);      // keep crowns full when the leaves shrink below a pixel
           diffuseColor *= leaf;
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), 0.2) * 0.94;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), 0.26) * vec3(1.16, 1.03, 0.80);
         }`)
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')       // round volume: never flip the back of a card
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>

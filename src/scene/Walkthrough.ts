@@ -31,8 +31,8 @@ export type WalkHooks = {
 };
 
 const EYE = 1.56;
-const R = 0.22;               // body radius (m)
-const CELL = 0.1;             // nav-grid cell (m)
+const R = 0.16;               // body radius (m): furnished 2 BHK homes are snug
+const CELL = 0.05;             // nav-grid cell (m)
 const WALK = 1.35, RUN = 2.5; // m/s
 
 export class Walkthrough {
@@ -198,7 +198,7 @@ export class Walkthrough {
     this.gw = Math.ceil((Math.max(...xs) + 0.3 - this.gx0) / CELL);
     this.gh = Math.ceil((Math.max(...zs) + 0.3 - this.gz0) / CELL);
     const n = this.gw * this.gh, b = new Uint8Array(n);
-    const inRoom = (x: number, z: number) => this.rooms.some((r) => x >= r.rect[0] - 0.06 && x <= r.rect[1] + 0.06 && -z >= r.rect[2] - 0.06 && -z <= r.rect[3] + 0.06);
+    const inRoom = (x: number, z: number) => this.rooms.some((r) => x >= r.rect[0] - 0.1 && x <= r.rect[1] + 0.1 && -z >= r.rect[2] - 0.1 && -z <= r.rect[3] + 0.1);
     for (let j = 0; j < this.gh; j++) for (let i = 0; i < this.gw; i++) {
       const x = this.gx0 + (i + 0.5) * CELL, z = this.gz0 + (j + 0.5) * CELL;
       let bl = inRoom(x, z) ? 0 : 1;
@@ -258,7 +258,7 @@ export class Walkthrough {
   }
   private nearestFree(i: number, j: number, needReach = false): [number, number] | null {
     if (this.ok(i, j, needReach)) return [i, j];
-    for (let r = 1; r < 40; r++) {
+    for (let r = 1; r < 80; r++) {
       let best: [number, number] | null = null, bd = 1e9;
       for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
         if (Math.max(Math.abs(di), Math.abs(dj)) !== r) continue;
@@ -295,7 +295,7 @@ export class Walkthrough {
         if (di && dj && (!this.ok(i + di, j) || !this.ok(i, j + dj))) continue;
         const nk = nj * W + ni;
         const cl = this.clear![nk];
-        const ng = g[k] + cst + (cl < 3 ? (3 - cl) * 0.6 : 0);
+        const ng = g[k] + cst + (cl < 7 ? (7 - cl) * 0.28 : 0);
         if (ng < g[nk]) { g[nk] = ng; came[nk] = k; f[nk] = ng + Math.hypot(ni - b[0], nj - b[1]); open.push(nk); }
       }
     }
@@ -464,7 +464,7 @@ export class Walkthrough {
     for (let j = Math.min(a[1], b[1]); j <= Math.max(a[1], b[1]); j++) for (let i = Math.min(a[0], b[0]); i <= Math.max(a[0], b[0]); i++) {
       if (!this.ok(i, j)) continue;
       const p = this.centre(i, j);
-      const s = Math.min(this.clear[j * this.gw + i], 6) * CELL * 2.2 - Math.hypot(p.x - cx, p.y - cz) * 0.6;
+      const s = Math.min(this.clear[j * this.gw + i], 12) * CELL * 2.2 - Math.hypot(p.x - cx, p.y - cz) * 0.6;
       if (s > bs) { bs = s; best = p; }
     }
     if (!best) return;

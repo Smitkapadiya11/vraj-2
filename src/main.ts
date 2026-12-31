@@ -115,7 +115,7 @@ function safeSet(k: string, v: string) { try { localStorage.setItem(k, v); } cat
 const MORNING = World.morningHour(10), EVENING = 19.6;      // first light rakes across the road and garden faces; dusk lights the windows
 const narrow = () => innerWidth <= 900;
 const CAMPUS_TARGET = new THREE.Vector3(6, 25, 2);
-const CAMPUS_POS = IS_MOBILE && innerWidth < innerHeight ? new THREE.Vector3(176, 62, 128) : new THREE.Vector3(142, 37, 96);
+const CAMPUS_POS = IS_MOBILE && innerWidth < innerHeight ? new THREE.Vector3(176, 62, 128) : new THREE.Vector3(156, 15, 62);
 const CLEAR = 30;      // metres around the camera kept free of neighbouring buildings while a tower is open (those in the way sink by themselves)
 const GH = SITE.groundH, FH = SITE.floorH, NF = SITE.floors;
 const fmtINR = (n: number) => '₹' + Math.round(n).toLocaleString('en-IN');
@@ -165,7 +165,7 @@ async function enter(fromHash: boolean) {
   await opening();
   warmFeatures();
   if (S.mode !== 'campus' || S.tower || touring) return;
-  if (!safeGet('vp-guided') && !document.body.classList.contains('presenting')) showGuide(); else hint(t('tapTower'));
+  hint(t('tapTower'));
 }
 
 /** After the visitor is in: quietly fetch what the next taps will need (sample-flat photos, the real balcony view, the 3D flat),
@@ -216,9 +216,15 @@ function opening(force = false) {
     const skip = () => { if (opener && opener.time() > 0.25) { opener.kill(); end(); } };
     $('#loader').classList.add('done');
     // the film plays on the first visit; after that the visitor lands on the project at once
-    const seen = !force && safeGet('vp-film') === '1' && !document.body.classList.contains('presenting');
-    safeSet('vp-film', '1');
-    if (seen || matchMedia('(prefers-reduced-motion: reduce)').matches) { end(); return; }
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { end(); return; }
+    if (!force) {      // the project simply stands there on the horizon; the camera leans in and then drifts round it
+      campus.settle(); document.body.classList.remove('opening');
+      const far = CAMPUS_POS.clone().sub(CAMPUS_TARGET).multiplyScalar(1.22).applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.10).add(CAMPUS_TARGET), q = { k: 0 };
+      world.controls.target.copy(CAMPUS_TARGET); world.camera.position.copy(far); world.camera.lookAt(CAMPUS_TARGET);
+      opener = gsap.timeline({ onComplete: () => { end(); if (!touring) shell.orbit(-0.022); } }).to(q, { k: 1, duration: 3.2, ease: 'power2.out', onUpdate: () => { world.camera.position.lerpVectors(far, CAMPUS_POS, q.k); world.camera.lookAt(CAMPUS_TARGET); world.touch(400); } });
+      addEventListener('pointerdown', skip); addEventListener('keydown', skip);
+      return;
+    }
     const k = { r: 0, c: 0 };
     campus.rise(0);
     opener = gsap.timeline({ onComplete: end })      // 3.6 s in all (was 6.7 s)

@@ -179,7 +179,7 @@ export class Context {
 
   private fadeShader(m: THREE.Material, extra?: (sh: THREE.WebGLProgramParametersWithUniforms) => void) {
     m.onBeforeCompile = (sh) => {
-      sh.uniforms.uClear = this.clear; sh.uniforms.uSink = this.sink; sh.uniforms.uFocus = this.focus;
+      sh.uniforms.uClear = this.clear; sh.uniforms.uSink = this.sink; sh.uniforms.uFocus = this.focus; sh.uniforms.uFocusF = this.focus;
       sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
 varying vec3 vWP; attribute vec3 aK; uniform float uSink; uniform vec3 uFocus;
 float sinkOf() {
@@ -197,7 +197,11 @@ mvPosition.y -= sk;
 mvPosition = modelViewMatrix * mvPosition;
 gl_Position = projectionMatrix * mvPosition;`)
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;\nuniform float uClear;')
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;\nuniform float uClear, uSink; uniform vec3 uFocusF;')
+        .replace('#include <fog_fragment>', `#include <fog_fragment>
+          #ifdef USE_FOG
+            gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, uSink * mix(0.34, 0.58, smoothstep(20.0, 420.0, distance(vWP.xz, uFocusF.xz))));      // the city steps back into the morning haze and leaves the stage to the project
+          #endif`)
         .replace('void main() {', 'void main() {\n if (distance(vWP, cameraPosition) < uClear) discard;');
       extra?.(sh);
     };
