@@ -11,7 +11,7 @@ import { leafMaterial, plant, onLeafTexture, breeze } from './Flora';
 import { Street } from './Street';
 import { makeCar } from './Car';
 import { Garden, stripeLawn } from './Garden';
-import { loadFlat, newLight, type Flat, type FlatType } from './FlatModel';
+import { loadFlat, newLight , type Flat, type FlatType } from './FlatModel';
 import { dressBalconies } from './Balconies';
 import { Pics } from './tex';
 
@@ -517,11 +517,11 @@ export class Campus {
     const few = TIER === 0;
     this.flatBusy?.(true);
     const types = [...new Set(block.flats.map((f) => f.type as FlatType))];
-    void Promise.all(types.map((t) => loadFlat(t, this.light, 'tower'))).then((fs) => {
-      this.flatBusy?.(false);
+    void Promise.allSettled(types.map((t) => loadFlat(t, this.light, 'tower'))).then((rs) => {      // one type that will not load never empties the whole floor
+      const fs = rs.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : [])); this.flatBusy?.(false);
       if (this.opened?.group !== group) return;
       block.flats.forEach((f) => {
-        const src = fs.find((x) => x.type === f.type) as Flat, m = src.root.clone(true);
+        const src = fs.find((x) => x.type === f.type); if (!src) return; const m = src.root.clone(true);
         m.traverse((o) => { if (/^C\d/.test(o.name)) o.visible = false; if (few && o.name === 'sheer') o.visible = false; });
         m.matrixAutoUpdate = false; m.matrix.copy(Campus.place(f)); m.userData.flat = f; group.add(m);
       });
