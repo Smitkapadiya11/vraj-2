@@ -127,7 +127,8 @@ function sheer(L: Light) {
         float f = abs(dot(normalize(vN), normalize(vV)));                      // folds seen edge-on are denser
         float weave = 0.94 + 0.06 * sin(vP.y * 900.0) * sin((vP.x + vP.z) * 900.0);
         vec3 c = vec3(0.98, 0.95, 0.90) * (uSky * 0.36 + uSunB * 0.10 + uLamp * 0.16 + uOpen * 0.4) * mix(0.72, 1.0, f) * weave;
-        gl_FragColor = vec4(c, mix(0.80, 0.30, f));
+        c /= 1.0 + 0.55 * max(0.0, dot(c, vec3(0.3333)) - 0.7);                    // bright, never a white sheet
+        gl_FragColor = vec4(c, mix(0.80, 0.30, f) * smoothstep(0.25, 1.15, length(vV)));      // they part as you step through
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,

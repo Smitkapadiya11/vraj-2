@@ -30,7 +30,7 @@ interface Deps {
 const $ = <E extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as E;
 const li = () => ({ en: 0, gu: 1, hi: 2 })[getLang()] as 0 | 1 | 2;
 const CATS: Record<Place['cat'], { ic: string; t: T3; c: string }> = {
-  transit: { ic: 'train', t: { en: 'Transport', gu: 'ટ્રાન્સપોર્ટ', hi: 'ट्रांसपोर्ट' }, c: '#0b4c87' },
+  transit: { ic: 'train', t: { en: 'Transport', gu: 'ટ્રાન્સપોર્ટ', hi: 'ट्रांसपोर्ट' }, c: '#8a6a3f' },
   road: { ic: 'road', t: { en: 'Highways', gu: 'હાઇવે', hi: 'हाइवे' }, c: '#34465c' },
   edu: { ic: 'school', t: { en: 'School', gu: 'સ્કૂલ', hi: 'स्कूल' }, c: '#8a5a00' },
   health: { ic: 'health', t: { en: 'Hospitals', gu: 'હોસ્પિટલ', hi: 'हॉस्पिटल' }, c: '#b03631' },
@@ -261,7 +261,7 @@ export class Lens {
   private amenLabs() {
     this.clearLabs();
     for (const a of AMEN) {
-      const e = document.createElement('button'); e.className = `plab${this.sel === a.id ? ' on' : ''}`; e.style.setProperty('--c', '#0b4c87');
+      const e = document.createElement('button'); e.className = `plab${this.sel === a.id ? ' on' : ''}`; e.style.setProperty('--c', '#a07c4c');
       e.innerHTML = `<span class="pc">${icon(a.ic)}<b>${L(a.t)}</b></span><i></i>`; e.setAttribute('aria-label', L(a.t)); e.onclick = () => this.goAmen(a.id);
       this.add(e, new THREE.Vector3(...a.at), this.sel === a.id ? 900 : 50);
     }
@@ -280,7 +280,7 @@ export class Lens {
         <div id="ctx-body">${a.img ? `<figure class="am-img"><img src="./img/${a.img}.jpg" alt="${L(a.t)}"><figcaption>${tx('Brochure render', 'બ્રોશરનું ચિત્ર', 'ब्रोशर का चित्र')}</figcaption></figure>` : ''}<p class="am-d">${L(a.d)}</p>
         <div class="am-nav"><button class="btn" id="amP">${icon('back')}${tx('Previous', 'પાછળ', 'पिछला')}</button><button class="btn primary" id="amN">${tx('Next', 'આગળ', 'अगला')}${icon('go')}</button></div></div>`
       : `<h2>${tx('Amenities', 'સુવિધાઓ', 'सुविधाएँ')}</h2><div class="muted sub-m">${tx('Tap one to fly there', 'ત્યાં પહોંચવા કોઈ એક પર ટેપ કરો', 'वहाँ पहुँचने के लिए किसी एक पर टैप करें')}</div>
-        <div id="ctx-body"><div class="plist">${AMEN.map((x) => `<button data-a="${x.id}" style="--c:#0b4c87"><span class="pi">${icon(x.ic)}</span><span class="pn"><b>${L(x.t)}</b></span>${icon('go', 'go')}</button>`).join('')}</div></div>`;
+        <div id="ctx-body"><div class="plist">${AMEN.map((x) => `<button data-a="${x.id}" style="--c:#a07c4c"><span class="pi">${icon(x.ic)}</span><span class="pn"><b>${L(x.t)}</b></span>${icon('go', 'go')}</button>`).join('')}</div></div>`;
     c.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => (b.onclick = () => this.goAmen(b.dataset.a!)));
     const on = (q: string, f: () => void) => { const e = c.querySelector<HTMLElement>(q); if (e) e.onclick = f; };
     on('#amAll', () => { this.sel = null; this.enterAmen(); this.d.panel(); this.d.sync(); });

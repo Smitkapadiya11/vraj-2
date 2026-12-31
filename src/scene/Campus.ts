@@ -383,7 +383,7 @@ export class Campus {
     // a handful of real point lights near the entrance for night mood
     for (const [e, n] of [[40, -8], [40, 8], [27, 0], [-10, 0], [-28, 0]]) {
       const l = new THREE.PointLight(0xffc98a, 0, 26, 1.6);
-      l.position.copy(toV(e, n, 4));
+      l.position.copy(toV(e, n, 6.5));
       this.lampLights.push(l);
       this.root.add(l);
     }
@@ -585,7 +585,7 @@ export class Campus {
         m.emissiveIntensity = 0.05 + m.userData.nightEmissive * n;
       }
     });
-    this.lampLights.forEach((l) => (l.intensity = 60 * n));
+    this.lampLights.forEach((l) => (l.intensity = 34 * n));
   }
 
   /** Balcony camera pose for a unit + view index */

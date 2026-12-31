@@ -186,9 +186,9 @@ float sinkOf() {
   vec2 a = cameraPosition.xz, ab = uFocus.xz - a; float L2 = max(dot(ab, ab), 1.0);
   float t = dot(aK.xy - a, ab) / L2, d = distance(aK.xy, a + ab * clamp(t, 0.0, 1.0));
   float el = (cameraPosition.y - uFocus.y) / distance(cameraPosition, uFocus);
-  return uSink * smoothstep(74.0, 56.0, d) * smoothstep(1.07, 0.96, t) * smoothstep(-0.25, -0.05, t) * smoothstep(0.88, 0.68, el) * smoothstep(9.0, 16.0, aK.z);
+  return uSink * smoothstep(74.0, 56.0, d) * smoothstep(1.07, 0.96, t) * smoothstep(-0.25, -0.05, t) * smoothstep(0.88, 0.68, el) * smoothstep(2.2, 4.5, aK.z);
 }`)
-        .replace('#include <project_vertex>', `vec3 sunk = transformed; float sk = sinkOf() * (aK.z - 1.2);
+        .replace('#include <project_vertex>', `vec3 sunk = transformed; float sk = sinkOf() * (aK.z + 0.6);
 vec4 mvPosition = vec4(transformed, 1.0);
 #ifdef USE_INSTANCING
   mvPosition = instanceMatrix * mvPosition;
@@ -200,7 +200,11 @@ gl_Position = projectionMatrix * mvPosition;`)
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;\nuniform float uClear, uSink; uniform vec3 uFocusF;')
         .replace('#include <fog_fragment>', `#include <fog_fragment>
           #ifdef USE_FOG
-            gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, uSink * mix(0.34, 0.58, smoothstep(20.0, 420.0, distance(vWP.xz, uFocusF.xz))));      // the city steps back into the morning haze and leaves the stage to the project
+            vec3 hz = fogColor;
+            #if defined( TONE_MAPPING )
+              hz = linearToOutputTexel(vec4(toneMapping(hz), 1.0)).rgb;      // phones draw straight to the screen: the haze goes through the same lens as the rest
+            #endif
+            gl_FragColor.rgb = mix(gl_FragColor.rgb, hz, uSink * mix(0.34, 0.58, smoothstep(20.0, 420.0, distance(vWP.xz, uFocusF.xz))));      // the city steps back into the morning haze and leaves the stage to the project
           #endif`)
         .replace('void main() {', 'void main() {\n if (distance(vWP, cameraPosition) < uClear) discard;');
       extra?.(sh);

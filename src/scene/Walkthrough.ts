@@ -51,6 +51,9 @@ export class Walkthrough {
   private yawT = 0; private pitchT = 0;
   private keys = new Set<string>();
   private joy = new THREE.Vector2();
+  /** guided walks (a tapped room or spot on the floor) go a little brisker than walking by hand */
+  pace = 1.3;
+  private tilt = -0.04;
   private bob = 0;
   private path: THREE.Vector2[] = [];
   private pathFace?: number;
@@ -466,6 +469,16 @@ export class Walkthrough {
       const w = ar * ar; look.x += cx * w; look.y += cz * w; sum += w;
     }
     if (sum) look.divideScalar(sum); else look.set((x0 + x1) / 2, -(y0 + y1) / 2);
+    // a bed is seen from its foot: the headboard stands against the nearest wall
+    let foot: THREE.Vector2 | null = null;
+    if (/^bed/.test(r.id)) {
+      const bed = this.boxes.filter(([a0, a1, b0, b1]) => { const cx = (a0 + a1) / 2, cz = (b0 + b1) / 2; return cx > x0 && cx < x1 && -cz > y0 && -cz < y1; }).sort((u, v) => (v[1] - v[0]) * (v[3] - v[2]) - (u[1] - u[0]) * (u[3] - u[2]))[0];
+      if (bed) {
+        look.set((bed[0] + bed[1]) / 2, (bed[2] + bed[3]) / 2); const lying = bed[1] - bed[0] > bed[3] - bed[2];      // the bed is longer than wide
+        const sides: [number, number, number][] = lying ? [[bed[0] - x0, 1, 0], [x1 - bed[1], -1, 0]] : [[-y0 - bed[3], 0, -1], [bed[2] + y1, 0, 1]];
+        const head = sides.sort((u, v) => u[0] - v[0])[0]; foot = new THREE.Vector2(head[1], head[2]); look.addScaledVector(foot, -0.55);
+      }
+    }
     if (r.id === 'living') look.lerp(new THREE.Vector2((x0 + x1) / 2, -y0), 0.55);                            // with the balcony behind the sofa
     if (/balcony/.test(r.id)) look.set((x0 + x1) / 2, -y0 + 3);
     const a = this.cellOf(x0 + 0.12, -y1 + 0.12), b = this.cellOf(x1 - 0.12, -y0 - 0.12);
@@ -473,20 +486,29 @@ export class Walkthrough {
     for (let j = Math.min(a[1], b[1]); j <= Math.max(a[1], b[1]); j++) for (let i = Math.min(a[0], b[0]); i <= Math.max(a[0], b[0]); i++) {
       if (!this.ok(i, j)) continue;
       const p = this.centre(i, j), d = p.distanceTo(look);
-      all.push({ p, s: Math.min(this.clear[j * this.gw + i], 8) * CELL * 0.9 + Math.min(d, 3.4) * 0.9 });
+      all.push({ p, s: Math.min(this.clear[j * this.gw + i], 8) * CELL * 0.9 + Math.min(d, 3.4) * 0.9 + (foot ? ((p.x - look.x) * foot.x + (p.y - look.y) * foot.y) / Math.max(d, 0.1) * 1.5 : 0) });
     }
     all.sort((u, v) => v.s - u.s);
     // an open door or a wardrobe may stand in the way: try the best few spots and keep the one with the widest view
     const tried: THREE.Vector2[] = []; let best: THREE.Vector2 | undefined, bs = -1e9;
     const ray = new THREE.Raycaster(), eye = new THREE.Vector3(), dir = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), solid: THREE.Object3D[] = [];
     this.flat?.root.traverse((o) => { if ((o as THREE.Mesh).isMesh && !/^(glass|sheer|C\d)/.test(o.name) && !/^(glass|sheer|C\d)/.test(o.parent?.name ?? '')) solid.push(o); });
+    // what should be in the picture: the whole bed from side to side, or every piece that stands in the room
+    const goals: THREE.Vector3[] = [];
+    if (foot) for (const t of [-0.7, 0, 0.7]) for (const h of [0.6, 1.0]) goals.push(new THREE.Vector3(look.x - foot.x * (h > 0.8 ? 0.35 : 0) - foot.y * t, h, look.y - foot.y * (h > 0.8 ? 0.35 : 0) + foot.x * t));
+    else if (/toilet|wash|kitchen/.test(r.id)) for (const [a0, a1, b0, b1] of this.boxes) { const cx = (a0 + a1) / 2, cz = (b0 + b1) / 2; if (cx > x0 && cx < x1 && -cz > y0 && -cz < y1 && (a1 - a0) * (b1 - b0) > 0.09) goals.push(new THREE.Vector3(cx, 0.8, cz)); }
     for (const c of all) {
-      if (tried.length >= 9) break; if (tried.some((t) => t.distanceTo(c.p) < 0.35)) continue; tried.push(c.p);
-      eye.set(c.p.x, EYE, c.p.y); let open = 0; const far = c.p.distanceTo(look);
-      for (const t of [-0.5, -0.25, 0, 0.25, 0.5]) { dir.set(look.x - c.p.x, -0.12 * far, look.y - c.p.y).normalize().applyAxisAngle(up, t); ray.set(eye, dir); ray.far = 3.5; const h = ray.intersectObjects(solid, false)[0]; open += Math.min(h ? h.distance : 3.5, 3.5) * (t ? 0.7 : 1.6); }
-      const v = c.s + open * 0.34; if (v > bs) { bs = v; best = c.p; }
+      if (tried.length >= 14) break; if (tried.some((t) => t.distanceTo(c.p) < 0.3)) continue; tried.push(c.p);
+      let open = 0; const far = c.p.distanceTo(look);
+      for (const h of [EYE, 1.0]) for (const t of [-0.6, -0.4, -0.2, 0, 0.2, 0.4, 0.6]) {
+        eye.set(c.p.x, EYE, c.p.y); dir.set(look.x - c.p.x, (h - EYE) * 0.9, look.y - c.p.y).normalize().applyAxisAngle(up, t); ray.set(eye, dir); ray.far = 3.2; ray.near = 0.05;
+        const q = ray.intersectObjects(solid, false)[0]?.distance ?? 3.2, need = Math.min(far * 0.8, 1.5); open += q * 0.09 - Math.max(0, need - q) * 0.75;      // whatever stands right before the eyes counts against the spot
+      }
+      let seen = 0; for (const g of goals) { eye.set(c.p.x, EYE, c.p.y); dir.copy(g).sub(eye); const gd = dir.length(); ray.set(eye, dir.normalize()); ray.far = gd; ray.near = 0.05; if ((ray.intersectObjects(solid, false)[0]?.distance ?? gd) > gd - 0.3) seen++; }
+      const v = c.s + open + seen / Math.max(1, goals.length) * 3; if (v > bs) { bs = v; best = c.p; }
     }
     if (!best) return;
+    this.tilt = /toilet/.test(r.id) ? -0.34 : /balcony/.test(r.id) ? -0.1 : -0.06;
     this.walkTo(best, Math.atan2(-(look.x - best.x), -(look.y - best.y)));
   }
 
@@ -495,7 +517,7 @@ export class Walkthrough {
     if (!p) return;
     this.path = p;
     this.pathFace = face;
-    if (!p.length && face !== undefined) this.yawT = this.unwrap(face);
+    if (!p.length && face !== undefined) { this.yawT = this.unwrap(face); this.pitchT = this.tilt; }
   }
 
   // ================================================================ UI
@@ -743,10 +765,10 @@ export class Walkthrough {
       const dx = p.x - this.pos.x, dz = p.y - this.pos.z, d = Math.hypot(dx, dz);
       if (d < 0.12) {
         this.path.shift();
-        if (!this.path.length && this.pathFace !== undefined) { this.yawT = this.unwrap(this.pathFace); this.pathFace = undefined; }
+        if (!this.path.length && this.pathFace !== undefined) { this.yawT = this.unwrap(this.pathFace); this.pathFace = undefined; this.pitchT = this.tilt; }
       } else {
         const last = this.path.length === 1;
-        want.set(dx / d, dz / d).multiplyScalar(WALK * (last ? Math.min(1, 0.3 + d * 0.9) : 1));
+        want.set(dx / d, dz / d).multiplyScalar(WALK * this.pace * (last ? Math.min(1, 0.3 + d * 0.9) : 1));
         if (!last || d > 0.6) this.yawT = this.unwrap(Math.atan2(-dx, -dz));
         this.pitchT += (-0.04 - this.pitchT) * Math.min(1, dt * 3);
       }

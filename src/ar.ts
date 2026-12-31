@@ -75,7 +75,7 @@ function render() {
   $('#dn').onclick = () => { eve = !eve; document.body.classList.toggle('eve', eve); light?.(); render(); };
   if (!phone) void (async () => {
     const QR = (await import('qrcode')).default;
-    qr = await QR.toDataURL(`${HERE}?l=${lang}`, { margin: 1, width: 440, color: { dark: '#0b2340', light: '#ffffff' } });
+    qr = await QR.toDataURL(`${HERE}?l=${lang}`, { margin: 1, width: 440, color: { dark: '#1d2a2b', light: '#ffffff' } });
     const i = document.getElementById('qr') as HTMLImageElement | null; if (i) i.src = qr;
   })().catch(() => undefined);
   frame?.();

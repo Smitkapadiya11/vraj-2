@@ -504,11 +504,11 @@ function renderCard() {
   $('#aUp').onclick = () => go(1); $('#aDn').onclick = () => go(-1);
   $('#cdFav').onclick = () => { if (shortlist.has(u.id)) shortlist.delete(u.id); else shortlist.add(u.id); safeSet('vp-short', JSON.stringify([...shortlist])); $('#cdFav').classList.toggle('on', shortlist.has(u.id)); };
   bindCardSales(u);
-  $('#cardX').onclick = () => { trackOpen(null); if (S.tower) selectTower(S.tower, S.floor); };
+  $('#cardX').onclick = () => { trackOpen(null); if (S.tower) selectTower(S.tower, S.floor, IS_MOBILE); };
   const ab = document.getElementById('aBal');
   if (ab) ab.onclick = () => void openBalconyView();
   $('#aTour').onclick = () => openWalk('door', u);
-  $('#aView').onclick = () => void lens.openView(u);
+  $('#aView').onclick = () => void openWalk('balcony', u);      // out on the very balcony of this home
   $('#aPlan').onclick = () => openPlan(u);
   $('#aCost').onclick = () => openCost(u);
   $('#aShare').onclick = async () => {
@@ -543,14 +543,15 @@ function goCampus() {
   if (S.mode === 'balcony') exitBalcony();
   quitLens();
   resetCampus(true);
+  if (ctxOpen && !homesPicked && !IS_MOBILE) setCtxOpen(false);      // back at the overview the picture is free of panels
   syncHash();
 }
 /** leave whichever way of looking is open, without moving the camera */
 function quitLens() { if (S.mode === 'interior') { closeInside(); S.mode = 'campus'; renderHud(); } if (lens.view) lens.leaveView(false); if (lens.active) lens.close(false); }
-function selectTower(tw: string, floor: number | null = null) {
+function selectTower(tw: string, floor: number | null = null, panel = true) {
   stopTour();
   quitLens();
-  if (!ctxOpen) setCtxOpen(true);
+  if (!ctxOpen && panel) setCtxOpen(true);
   $('#ctx').scrollTop = 0;
   realView.close();
   context.clear.value = 25;
@@ -603,7 +604,7 @@ function selectUnit(id: string) {
   const c = toV((x0 + x1) / 2, (y0 + y1) / 2, GH + (u.floor - 1) * FH + 1), R = narrow() ? 27 : 23.5;
   const p = c.clone().add(new THREE.Vector3(d[0] * 0.72 + sd[0] * 0.42, 1.02, -(d[1] * 0.72 + sd[1] * 0.42)).normalize().multiplyScalar(R));
   world.flyTo(p, c, 2.2);
-  renderCtx(); renderCard(); rebuildUnitLabels(); syncHash();
+  renderHud(); renderCtx(); renderCard(); rebuildUnitLabels(); syncHash();
 }
 function refreshFloor() {
   campus.showFloorUnits(S.tower, S.floor, S.unit ?? undefined, S.hover ?? undefined);

@@ -125,3 +125,27 @@ html.walk-land .w-foot, body.touch .w-foot { left: auto; right: var(--edge); tra
 .cp-top .seg { flex: 0 0 auto; width: auto; position: static; inset: auto; }
 #modal .sheet:has(.plansheet) { background: #1a2728; }
 @media (max-width: 900px) { #tabs { height: 52px; padding: 4px; align-items: center; } #tabs button { height: 44px; min-height: 0 !important; } }
+
+/* ---- small print of the layout, checked on every screen */
+.w-foot { width: max-content; max-width: calc(100vw - 2 * var(--edge)); } .w-chips { max-width: 100%; }
+.plab .pi, .plist .pi { background: var(--c, #a07c4c); }
+.plab.home > b { background: #1d2a2b; color: var(--paper); }
+@media (max-width: 900px) {
+  #hint { bottom: auto; left: 50%; right: auto; transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px); border-radius: 999px; }
+  body.deep .subbar > div:last-child { display: none; }
+}
+/* phones held sideways: panels to the right, controls along the bottom */
+@media (max-height: 520px) and (max-width: 1000px) {
+  .subbar { top: calc(var(--edge) + 46px); } #hint { top: calc(var(--edge) + 4px); bottom: auto; }
+  #tabs { left: var(--edge); right: auto; width: max-content; height: 46px; } #tabs button { flex: none; padding: 0 13px; height: 38px; }
+  .clock { left: auto; right: calc(var(--edge) + var(--safe-r, 0px)); bottom: calc(var(--edge) + var(--safe-b)); width: 340px; height: 46px; }
+  .footl { bottom: calc(var(--edge) + 58px + var(--safe-b)); } .footr { bottom: calc(var(--edge) + 58px + var(--safe-b)); } .ai-fab { bottom: calc(var(--edge) + 104px + var(--safe-b)) !important; }
+  #card, #ctx { left: auto; right: var(--edge); top: calc(var(--edge) + 46px); bottom: calc(var(--edge) + var(--safe-b)); width: 318px; max-height: none; z-index: 13; }
+  body:has(#card:not(.hidden)) .top-right .seg3 { display: none; } body:has(#ctx:not(.min):not(.hidden)) .clock { display: none; }
+  .cp-top { flex-wrap: nowrap; justify-content: space-between; } .cp-hud { left: var(--edge); right: auto; transform: none; top: calc(var(--edge) + 48px); bottom: auto; } .cockpit .cp-keys { display: none; }
+  body.flying .clock { left: 50%; right: auto; transform: translateX(-50%); width: 320px; } .cockpit .stick { bottom: calc(var(--edge) + 10px) !important; }
+  .walk-ui .walk-keys { top: auto; bottom: 116px; height: auto; max-width: 60%; white-space: nowrap; transform: translateX(-50%); padding: 8px 16px; }
+}
+
+@media (max-width: 900px) { .walk-ui .walk-keys { bottom: auto; } .cockpit .cp-top { display: flex; flex-flow: row nowrap; justify-content: space-between; align-items: center; } }
+@media (max-height: 520px) and (max-width: 1000px) { .walk-ui .walk-keys { bottom: 116px; } body:has(#card:not(.hidden)) .subbar > div:last-child, body:has(#ctx:not(.min):not(.hidden)) .subbar > div:last-child { display: none; } }
