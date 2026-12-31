@@ -105,7 +105,7 @@ export class Walkthrough {
     const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, new THREE.Vector3(0, 1, 0), Z));
     this.toLocal.copy(q).invert();
     this.eyeOut.copy(c).addScaledVector(Z, 6.2).setY(SITE.groundH + (u.floor - 1) * SITE.floorH + EYE);
-    const e = new THREE.Euler().setFromQuaternion(q); this.scene.backgroundRotation.copy(e);
+    const e = new THREE.Euler().setFromQuaternion(q, 'YXZ'); this.scene.backgroundRotation.set(0, -e.y, 0);      // three turns the picture, not the eye
     void toV;
   }
 
@@ -458,20 +458,26 @@ export class Walkthrough {
   goRoom(id: string) {
     const r = this.rooms.find((x) => x.id === id);
     if (!r || !this.clear) return;
-    const a = this.cellOf(r.rect[0] + 0.15, -r.rect[3] + 0.15), b = this.cellOf(r.rect[1] - 0.15, -r.rect[2] - 0.15);
-    const cx = (r.rect[0] + r.rect[1]) / 2, cz = -(r.rect[2] + r.rect[3]) / 2;
+    // what the room is about (its largest pieces: the bed, the sofa, the table), then a spot that takes it in from a little distance
+    const [x0, x1, y0, y1] = r.rect, look = new THREE.Vector2(); let sum = 0;
+    for (const [a0, a1, b0, b1] of this.boxes) {
+      const cx = (a0 + a1) / 2, cz = (b0 + b1) / 2, ar = (a1 - a0) * (b1 - b0);
+      if (cx < x0 || cx > x1 || -cz < y0 || -cz > y1 || a1 - a0 < 0.32 || b1 - b0 < 0.32) continue;
+      const w = ar * ar; look.x += cx * w; look.y += cz * w; sum += w;
+    }
+    if (sum) look.divideScalar(sum); else look.set((x0 + x1) / 2, -(y0 + y1) / 2);
+    if (r.id === 'living') look.lerp(new THREE.Vector2((x0 + x1) / 2, -y0), 0.55);                            // with the balcony behind the sofa
+    if (/balcony/.test(r.id)) look.set((x0 + x1) / 2, -y0 + 3);
+    const a = this.cellOf(x0 + 0.12, -y1 + 0.12), b = this.cellOf(x1 - 0.12, -y0 - 0.12);
     let best: THREE.Vector2 | null = null, bs = -1e9;
     for (let j = Math.min(a[1], b[1]); j <= Math.max(a[1], b[1]); j++) for (let i = Math.min(a[0], b[0]); i <= Math.max(a[0], b[0]); i++) {
       if (!this.ok(i, j)) continue;
-      const p = this.centre(i, j);
-      const s = Math.min(this.clear[j * this.gw + i], 12) * CELL * 2.2 - Math.hypot(p.x - cx, p.y - cz) * 0.6;
+      const p = this.centre(i, j), d = p.distanceTo(look);
+      const s = Math.min(this.clear[j * this.gw + i], 8) * CELL * 0.9 + Math.min(d, 3.4) * 0.9;
       if (s > bs) { bs = s; best = p; }
     }
     if (!best) return;
-    const corners = [[r.rect[0], -r.rect[2]], [r.rect[0], -r.rect[3]], [r.rect[1], -r.rect[2]], [r.rect[1], -r.rect[3]]];
-    let far = corners[0], fd = -1;
-    for (const c of corners) { const d = Math.hypot(c[0] - best.x, c[1] - best.y); if (d > fd) { fd = d; far = c; } }
-    this.walkTo(best, Math.atan2(-(far[0] - best.x), -(far[1] - best.y)));
+    this.walkTo(best, Math.atan2(-(look.x - best.x), -(look.y - best.y)));
   }
 
   private walkTo(target: THREE.Vector2, face?: number) {
