@@ -469,12 +469,22 @@ export class Walkthrough {
     if (r.id === 'living') look.lerp(new THREE.Vector2((x0 + x1) / 2, -y0), 0.55);                            // with the balcony behind the sofa
     if (/balcony/.test(r.id)) look.set((x0 + x1) / 2, -y0 + 3);
     const a = this.cellOf(x0 + 0.12, -y1 + 0.12), b = this.cellOf(x1 - 0.12, -y0 - 0.12);
-    let best: THREE.Vector2 | null = null, bs = -1e9;
+    const all: { p: THREE.Vector2; s: number }[] = [];
     for (let j = Math.min(a[1], b[1]); j <= Math.max(a[1], b[1]); j++) for (let i = Math.min(a[0], b[0]); i <= Math.max(a[0], b[0]); i++) {
       if (!this.ok(i, j)) continue;
       const p = this.centre(i, j), d = p.distanceTo(look);
-      const s = Math.min(this.clear[j * this.gw + i], 8) * CELL * 0.9 + Math.min(d, 3.4) * 0.9;
-      if (s > bs) { bs = s; best = p; }
+      all.push({ p, s: Math.min(this.clear[j * this.gw + i], 8) * CELL * 0.9 + Math.min(d, 3.4) * 0.9 });
+    }
+    all.sort((u, v) => v.s - u.s);
+    // an open door or a wardrobe may stand in the way: try the best few spots and keep the one with the widest view
+    const tried: THREE.Vector2[] = []; let best: THREE.Vector2 | undefined, bs = -1e9;
+    const ray = new THREE.Raycaster(), eye = new THREE.Vector3(), dir = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), solid: THREE.Object3D[] = [];
+    this.flat?.root.traverse((o) => { if ((o as THREE.Mesh).isMesh && !/^(glass|sheer|C\d)/.test(o.name) && !/^(glass|sheer|C\d)/.test(o.parent?.name ?? '')) solid.push(o); });
+    for (const c of all) {
+      if (tried.length >= 9) break; if (tried.some((t) => t.distanceTo(c.p) < 0.35)) continue; tried.push(c.p);
+      eye.set(c.p.x, EYE, c.p.y); let open = 0; const far = c.p.distanceTo(look);
+      for (const t of [-0.5, -0.25, 0, 0.25, 0.5]) { dir.set(look.x - c.p.x, -0.12 * far, look.y - c.p.y).normalize().applyAxisAngle(up, t); ray.set(eye, dir); ray.far = 3.5; const h = ray.intersectObjects(solid, false)[0]; open += Math.min(h ? h.distance : 3.5, 3.5) * (t ? 0.7 : 1.6); }
+      const v = c.s + open * 0.34; if (v > bs) { bs = v; best = c.p; }
     }
     if (!best) return;
     this.walkTo(best, Math.atan2(-(look.x - best.x), -(look.y - best.y)));
