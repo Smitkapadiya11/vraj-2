@@ -710,7 +710,7 @@ for r in rooms:
         COL.append([q[0] - .1, q[1] + .1, oy - .1, oy + .02]); COL.append([xx - .06, xx + .06, q[2], q[3]])
 COL.append([sx0 - .1, sx1 + .1, sy0 - .1, sy0 + .02])
 log(f'built {len(ALL)} parts, {sum(len(d["o"].data.polygons) for d in ALL)} faces')
-doorc = next(d for d in doors if d['main'])['c']
+doorc = next(d for d in doors if d['main'])['c']      # (type B starts at -3.05, 1.75 on the site, clear of the floor lamp)
 json.dump(dict(rooms=[dict(id=r['id'], name=r['name'], dim=r['dim'], kind=r['kind'], rect=[round(v, 3) for v in r['m']]) for r in rooms], spawn=[round(doorc[0], 2), round(doorc[1] - .85, 2), 1.6], spawnLook=[round((lx0 + lx1) / 2, 2), round(ly0 + 1.0, 2), 1.2], balcony=[round((lx0 + lx1) / 2 - .6, 2), round(SIT[3] - .45, 2), 1.6], balconyLook=[round((lx0 + lx1) / 2 - .6, 2), SIT[2] - 6, 1.2], colliders=WALLS + COL,
     lamps=[[round(v, 2) for v in l[1]] for l in LAMPS if l[0] == 'point']), open(os.path.join(OUT, 'rooms.json'), 'w'))
 
