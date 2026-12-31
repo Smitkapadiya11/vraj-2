@@ -1,10 +1,14 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+// @ts-expect-error no types shipped
+import { N8AOPass } from 'n8ao';
+import { Pics } from './tex';
+import { ver } from '../ver';
 import gsap from 'gsap';
 import { sunPosition, istDate } from './sun';
 import { SITE } from '../data/project';
@@ -18,29 +22,33 @@ const DUSK_AZ = new THREE.Vector3(-0.75, 0.05, -0.65).normalize();   // last lig
 const SHADOW_C = new THREE.Vector3(14, 0, 0); // campus centre (plot + road)
 export const IS_MOBILE = TOUCH;
 
-/** Painted sky: the horizon is exactly the haze colour, so land melts into sky with no visible edge. */
-function makeDome() {
+/** where the sun stands in each photograph (fraction of the picture's width) */
+const SUN_U = [0.646, 0.629];
+/** Photographed skies (Poly Haven, CC0), turned so that their sun stands where ours does, fading through dusk into a painted night. */
+export const SKY = {
+  tDay: { value: null as THREE.Texture | null }, tDusk: { value: null as THREE.Texture | null }, uReady: { value: 0 }, uDusk: { value: 0 }, uLift: { value: 1 }, uFlat: { value: 0 },
+  uZen: { value: new THREE.Color() }, uMid: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uNight: { value: 0 },
+};
+export function makeDome(uniforms: Record<string, THREE.IUniform> = SKY) {
   const m = new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false, toneMapped: false,   // haze is not tone-mapped on phones, so neither is the sky
-    uniforms: { uZen: { value: new THREE.Color() }, uMid: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uCloud: { value: 1 }, uNight: { value: 0 } },
+    side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false, toneMapped: false, uniforms,
     vertexShader: 'varying vec3 vD; void main() { vD = position; vec4 p = projectionMatrix * mat4(mat3(modelViewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }',
-    fragmentShader: `varying vec3 vD; uniform vec3 uZen, uMid, uHor, uGlow, uSun; uniform float uCloud, uNight;
+    fragmentShader: `varying vec3 vD; uniform vec3 uZen, uMid, uHor, uGlow, uSun; uniform float uNight, uReady, uDusk, uLift, uFlat; uniform sampler2D tDay, tDusk;
       float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
-      float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * n2(p); p = p * 2.03 + 11.7; a *= 0.5; } return s; }
       void main() {
         vec3 d = normalize(vD); float y = max(d.y, 0.0);
-        vec3 c = mix(uHor, uMid, smoothstep(0.0, 0.1, y));
-        c = mix(c, uZen, smoothstep(0.06, 0.6, y));
+        vec3 c = mix(uHor, uMid, smoothstep(0.0, 0.1, y)); c = mix(c, uZen, smoothstep(0.06, 0.6, y));
         float az = max(dot(normalize(d.xz + 1e-5), normalize(uSun.xz + 1e-5)), 0.0);
         c = mix(c, uGlow, pow(az, 2.0 + uNight) * exp(-y * mix(7.0, 15.0, uNight)) * smoothstep(-0.005, 0.03, y) * 0.7);
-        c += uGlow * pow(max(dot(d, uSun), 0.0), 420.0) * 1.6 * (1.0 - uNight);
-        vec2 q = d.xz / (y + 0.13);                                         // high thin cirrus, stretched along the wind
-        float k = fbm(vec2(q.x * 0.5 + q.y * 0.2, q.y * 1.5 - q.x * 0.35) * 1.25 + 4.0);
-        float cl = smoothstep(0.5, 0.86, k) * smoothstep(0.03, 0.2, y) * uCloud;
-        c = mix(c, mix(vec3(0.94, 0.94, 0.95), uGlow * 1.05, 0.35), cl * 0.62);
-        vec2 sg = floor(d.xz / (0.35 + y) * 190.0);                          // a few stars after dark
-        c += vec3(0.8, 0.88, 1.0) * step(0.9986, h2(sg)) * uNight * smoothstep(0.22, 0.6, y) * 0.55;
+        if (uReady > 0.0 && uNight < 0.999) {
+          float a = (atan(d.z, d.x) - atan(uSun.z, uSun.x)) * 0.15915494, v = asin(clamp(d.y, 0.0, 1.0)) * 0.63661977;
+          vec3 p = mix(texture2D(tDay, vec2(a + ${SUN_U[0]}, v)).rgb, texture2D(tDusk, vec2(a + ${SUN_U[1]}, v)).rgb, uDusk);
+          p = pow(p, vec3(1.08)) * uLift;
+          p = mix(uHor, p, smoothstep(0.005, mix(0.15, 0.13, uDusk), y));                 // land melts into the sky with no visible edge
+          c = mix(c, p, uReady * (1.0 - uNight));
+        }
+        vec2 sg = floor(d.xz / (0.35 + y) * 190.0);                                  // a few stars after dark
+        c += vec3(0.8, 0.88, 1.0) * step(0.9984, h2(sg)) * uNight * uNight * smoothstep(0.16, 0.6, y) * (0.25 + 0.6 * h2(sg + 3.0));
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -50,6 +58,20 @@ function makeDome() {
   d.frustumCulled = false; d.renderOrder = -10;
   return d;
 }
+/** last touch, like a camera's: gentle contrast, a little warmth in the lights, soft corners and fine grain */
+const GRADE = {
+  uniforms: { tDiffuse: { value: null }, uV: { value: 0.3 }, uT: { value: 0 }, uWarm: { value: 1 } },
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uV, uT, uWarm; varying vec2 vUv;
+    void main() {
+      vec3 c = texture2D(tDiffuse, vUv).rgb; float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      c = mix(vec3(l), c, 1.10); c = mix(c, c * c * (3.0 - 2.0 * c), 0.22);
+      c *= mix(vec3(1.0), mix(vec3(0.975, 0.995, 1.03), vec3(1.03, 1.005, 0.96), smoothstep(0.15, 0.8, l)), uWarm);
+      vec2 q = vUv - 0.5; c *= 1.0 - uV * smoothstep(0.32, 0.95, length(q * vec2(1.0, 0.9)) * 1.25);
+      c += (fract(sin(dot(gl_FragCoord.xy + uT, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.012;
+      gl_FragColor = vec4(c, 1.0);
+    }`,
+};
 
 export class World {
   private dome = makeDome();
@@ -59,7 +81,7 @@ export class World {
   controls: OrbitControls;
   composer: EffectComposer;
   bloom: UnrealBloomPass;
-  sky = new Sky();
+  ao?: { configuration: Record<string, unknown>; beautyRenderTarget: THREE.WebGLRenderTarget; enabled: boolean };
   sun = new THREE.DirectionalLight(0xfff1dc, 3.2);
   hemi = new THREE.HemisphereLight(0xcfe3ff, 0x8a7a64, 0.5);
   night = 0; // 0 day .. 1 night
@@ -70,8 +92,9 @@ export class World {
   private envLand: THREE.MeshBasicMaterial[] = [];
   private tickers: ((dt: number, t: number) => void)[] = [];
   private last = performance.now(); private elapsed = 0;
+  grade!: ShaderPass;
   quality: 'high' | 'balanced' = IS_MOBILE ? 'balanced' : 'high';
-  overrideScene?: { scene: THREE.Scene; camera: THREE.Camera; toneMapping?: THREE.ToneMapping; exposure?: number };
+  overrideScene?: { scene: THREE.Scene; camera: THREE.PerspectiveCamera; toneMapping?: THREE.ToneMapping; exposure?: number; deep?: boolean };
   private fpsAcc = 0; private fpsN = 0; private dprScale = 1;
   private lastFps = 0; private adaptOff = false; private seenMove = 0;
   /** sharpness within the pixel budget of this device (a 4K screen would otherwise need a gigabyte of graphics memory) */
@@ -85,7 +108,7 @@ export class World {
     this.renderer.setSize(innerWidth, innerHeight, false);
     // Khronos PBR Neutral keeps material colours true (white plaster stays white, charcoal stays charcoal)
     const tm = new URLSearchParams(location.search).get('tm');
-    this.renderer.toneMapping = tm === 'aces' ? THREE.ACESFilmicToneMapping : tm === 'agx' ? THREE.AgXToneMapping : THREE.NeutralToneMapping;
+    this.renderer.toneMapping = tm === 'neutral' ? THREE.NeutralToneMapping : tm === 'agx' ? THREE.AgXToneMapping : THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = !LITE;
@@ -106,12 +129,10 @@ export class World {
     this.controls.screenSpacePanning = false;
 
     // sky + sun
-    this.sky.scale.setScalar(8000);
-    const u = this.sky.material.uniforms;
-    u.turbidity.value = 7.5; u.rayleigh.value = 1.4; u.mieCoefficient.value = 0.0055; u.mieDirectionalG.value = 0.84;
-    this.scene.add(this.dome);   // the physical Sky below only feeds reflections and light
-    this.skyScene.add(new Sky());
-    (this.skyScene.children[0] as Sky).scale.setScalar(1000);
+    this.scene.add(this.dome);
+    const sd = makeDome(); this.skyScene.add(sd); sd.scale.setScalar(1000);
+    let n = 0; const pic = (f: string, k: 'tDay' | 'tDusk') => new Pics().load(ver(`./tex/${TIER === 2 ? '' : 'm/'}${f}.webp`), (t) => { t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; SKY[k].value = t; if (++n === 2) { SKY.uReady.value = 1; this.setHour(this.hour); } });
+    pic('sky_day', 'tDay'); pic('sky_dusk', 'tDusk');
     // what the windows mirror below the horizon: earth, tree line and a low skyline, not more sky
     const earth = new THREE.Mesh(new THREE.CircleGeometry(900, 48).rotateX(-Math.PI / 2).translate(0, -8, 0), new THREE.MeshBasicMaterial({ color: 0x3a3a30 }));
     const line = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ color: 0x8b8880 }), 70), lm = new THREE.Matrix4();
@@ -135,13 +156,20 @@ export class World {
 
     // post
     // multisampled target: without it post-processing renders with no anti-aliasing at all (jagged railings)
-    this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: LITE ? 0 : Q.msaa }));
+    const deep = TIER === 2 && !LITE && !new URLSearchParams(location.search).has('noao');
+    this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: LITE || deep ? 0 : Q.msaa }));
     this.composer.setPixelRatio(this.renderer.getPixelRatio());
     this.composer.setSize(innerWidth, innerHeight);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    if (deep) {      // contact shadows: every ledge, sill and leaf sits in soft shade (N8AO, open source)
+      const ao = (this.ao = new N8AOPass(this.scene, this.camera, innerWidth, innerHeight));
+      Object.assign(ao.configuration, { aoRadius: 2.6, distanceFalloff: 0.7, intensity: 2.6, aoSamples: 16, denoiseSamples: 8, denoiseRadius: 8, halfRes: true, gammaCorrection: false, color: new THREE.Color(0x0a0c14) });
+      ao.beautyRenderTarget.samples = Q.msaa;
+      this.composer.addPass(ao);
+    } else this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.35, 0.5, 0.92);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
+    this.grade = new ShaderPass(GRADE); this.composer.addPass(this.grade);
 
     addEventListener('resize', () => this.resize());
     for (const e of ['pointerdown', 'pointermove', 'wheel', 'keydown', 'touchstart']) addEventListener(e, () => this.touch(700), { passive: true });
@@ -214,51 +242,43 @@ export class World {
     const alt = p.altitude, az = p.azimuth;
     // three: x = East, z = South, y = up
     const dir = new THREE.Vector3(Math.sin(az) * Math.cos(alt), Math.sin(alt), -Math.cos(az) * Math.cos(alt));
-    const u = this.sky.material.uniforms;
-    u.sunPosition.value.copy(dir);
-    const sk = this.skyScene.children[0] as Sky;
-    sk.material.uniforms.sunPosition.value.copy(dir);
-    for (const k of ['turbidity', 'rayleigh', 'mieCoefficient', 'mieDirectionalG'] as const) sk.material.uniforms[k].value = u[k].value;
-
     const elev = THREE.MathUtils.radToDeg(alt);
     this.night = THREE.MathUtils.clamp((2 - elev) / 10, 0, 1);
     const day = 1 - this.night;
     const warm = THREE.MathUtils.clamp(1 - elev / 25, 0, 1);
     if (elev > 0.6) {
       this.sunDir.copy(dir);
-      this.sun.intensity = 2.75 * THREE.MathUtils.clamp(elev / 7, 0, 1);
-      this.sun.color.setRGB(1, 0.945 - 0.05 * warm - 0.11 * warm * warm * warm, 0.87 - 0.13 * warm - 0.24 * warm * warm * warm);
+      this.sun.intensity = 5.2 * THREE.MathUtils.clamp(elev / 9, 0, 1) ** 0.7;
+      this.sun.color.setRGB(1, 0.93 - 0.07 * warm - 0.2 * warm ** 3, 0.82 - 0.16 * warm - 0.34 * warm ** 3);
     } else {
       // after sunset a soft moon takes over the key light, so the architecture still reads
       this.sunDir.copy(MOON);
-      this.sun.intensity = 0.75 * this.night;
-      this.sun.color.setRGB(0.55, 0.68, 1);
+      this.sun.intensity = 0.62 * this.night;
+      this.sun.color.setRGB(0.5, 0.64, 1);
     }
-    this.hemi.intensity = 1.35 - 0.45 * this.night;
-    // neutral sky fill + warm ground bounce: shaded facades read as soft grey, not icy blue
-    this.hemi.color.setRGB(0.93 - 0.63 * this.night, 0.95 - 0.5 * this.night, 1.0 - 0.15 * this.night);
-    this.hemi.groundColor.setRGB(0.62 * day + 0.1, 0.53 * day + 0.1, 0.42 * day + 0.16);
-    this.renderer.toneMappingExposure = (this.renderer.toneMapping === THREE.NeutralToneMapping ? 0.94 : 0.9) + 0.44 * this.night;
+    const n = this.night, dusk = THREE.MathUtils.smoothstep(elev, -9, -3) * (1 - THREE.MathUtils.smoothstep(elev, 3, 10));
+    this.hemi.intensity = 1.05 - 0.62 * n;
+    this.hemi.color.setRGB(0.86 - 0.56 * n, 0.93 - 0.48 * n, 1.0 - 0.12 * n);
+    this.hemi.groundColor.setRGB(0.66 * day + 0.1, 0.56 * day + 0.1, 0.42 * day + 0.16);
+    this.renderer.toneMappingExposure = 0.86 + 0.34 * n + 0.12 * dusk;
     const fog = this.scene.fog as THREE.FogExp2;
-    // haze takes the sky's horizon tint: pale blue-grey at noon, warm gold near sunrise/sunset, deep blue at night
-    fog.color.setRGB(0.86, 0.93, 1.0).lerp(new THREE.Color().setRGB(1.08, 0.93, 0.78), 0.8 * warm * warm + 0.06 * warm)
-      .lerp(new THREE.Color().setRGB(0.13, 0.12, 0.185), this.night);
-    // on the post-processing path the whole frame is exposed down a little; give the sky that light back
-    const lift = IS_MOBILE ? 1 : 1 + 0.2 * (1 - this.night);
-    fog.color.multiplyScalar(lift);
-    fog.density = (0.00046 + 0.00034 * warm * day + 0.0002 * this.night) * this.haze;
-    // ---- sky: clear morning → blue hour
-    const n = this.night, q = this.dome.material.uniforms, C = (a: number[], b: number[]) => new THREE.Color().setRGB(a[0], a[1], a[2]).lerp(new THREE.Color().setRGB(b[0], b[1], b[2]), n);
-    q.uZen.value.copy(C([0.11, 0.31, 0.68], [0.006, 0.014, 0.05])).multiplyScalar(lift);
-    q.uMid.value.copy(C([0.38, 0.65, 0.95], [0.026, 0.06, 0.16])).multiplyScalar(lift);
-    q.uHor.value.copy(fog.color);
-    q.uGlow.value.copy(C([1.0, 0.86 - 0.12 * warm, 0.72 - 0.3 * warm], [0.46, 0.2, 0.12]));
-    q.uSun.value.copy(n > 0.5 ? DUSK_AZ : dir);
-    q.uCloud.value = 1 - 0.85 * n;
-    q.uNight.value = n;
+    // haze takes the sky's horizon tint: pale blue at noon, warm gold near sunrise/sunset, deep blue at night
+    const lift = 1.12;
+    fog.color.setRGB(0.66, 0.78, 0.92).lerp(new THREE.Color().setRGB(0.98, 0.70, 0.50), Math.min(1, 0.95 * dusk + 0.16 * warm)).multiplyScalar(IS_MOBILE ? 0.92 : lift)
+      .lerp(new THREE.Color().setRGB(0.05, 0.062, 0.115), n);
+    fog.density = (0.00042 + 0.00026 * warm * day + 0.00012 * n) * this.haze;
+    // ---- sky
+    const C = (a: number[], b: number[]) => new THREE.Color().setRGB(a[0], a[1], a[2]).lerp(new THREE.Color().setRGB(b[0], b[1], b[2]), n);
+    SKY.uZen.value.copy(C([0.11, 0.31, 0.68], [0.004, 0.009, 0.034]));
+    SKY.uMid.value.copy(C([0.38, 0.65, 0.95], [0.014, 0.03, 0.085]));
+    SKY.uHor.value.copy(fog.color);
+    SKY.uGlow.value.copy(C([1.0, 0.86 - 0.12 * warm, 0.72 - 0.3 * warm], [0.20, 0.11, 0.09]));
+    SKY.uSun.value.copy(n > 0.5 ? DUSK_AZ : dir);
+    SKY.uNight.value = n; SKY.uDusk.value = dusk; SKY.uLift.value = (IS_MOBILE ? 0.95 : 1.3) * (1 - 0.35 * dusk);
+    this.grade.uniforms.uV.value = 0.26 + 0.2 * n;
     // bloom only for lit windows/lamps at dusk & night (HDR sky would wash out the day image)
-    this.bloom.strength = 0.55 * this.night;
-    this.bloom.threshold = 1.15;
+    this.bloom.strength = 0.5 * this.night;
+    this.bloom.threshold = 1.0;
     this.bloom.radius = 0.45;
     this.bloom.enabled = Q.bloom && this.night > 0.05;
     this.updateEnv();
@@ -281,16 +301,10 @@ export class World {
       this.envPending = false;
       this.touch();
       this.envRT?.dispose();
-      if (this.night > 0.6) {
-        const s = new THREE.Scene();
-        s.background = new THREE.Color(0x24385c);
-        this.envRT = this.pmrem.fromScene(s, 0.02);
-      } else {
-        const k = 1 - this.night; this.envLand[0].color.set(0x4a4436).multiplyScalar(k); this.envLand[1].color.set(0xb0a99c).multiplyScalar(k);
-        this.envRT = this.pmrem.fromScene(this.skyScene, 0.004, 0.1, 9000);
-      }
+      const k = 1 - this.night; this.envLand[0].color.setRGB(0.20, 0.19, 0.12).multiplyScalar(0.06 + 0.94 * k); this.envLand[1].color.setRGB(0.55, 0.5, 0.44).multiplyScalar(0.05 + 0.95 * k);
+      this.envRT = this.pmrem.fromScene(this.skyScene, 0.004, 0.1, 9000);
       this.scene.environment = this.envRT.texture;
-      this.scene.environmentIntensity = 0.17 * (1 - this.night) + 0.12 * this.night + 0.03; // sky PMREM is bright: keep sun:sky ≈ 4:1 for crisp form
+      this.scene.environmentIntensity = 0.95 * k + 0.9 * this.night;
     }, performance.now() < 3000 ? 0 : TIER === 2 ? 160 : 420);
   }
 
@@ -321,6 +335,14 @@ export class World {
   /** an interrupted flight still reports back, so nobody waits for it for ever */
   stopFlight() { gsap.killTweensOf(this.flight); const l = this.landed; this.landed = undefined; l?.(); }
 
+  /** set the stage for a picture taken from inside a flat: light in place, no labels or helpers */
+  outdoors(on: boolean) { this.sun.target.position.copy(SHADOW_C); this.sun.target.updateMatrixWorld(); this.sun.position.copy(SHADOW_C).addScaledVector(this.sunDir, 300); this.sun.updateMatrixWorld(); this.outside.forEach((f) => f(on)); }
+  outside: ((on: boolean) => void)[] = [];
+  /** a photograph of the current picture */
+  snap(done: (url: string, w: number, h: number) => void) {
+    if (this.overrideScene?.deep || !IS_MOBILE || this.bloom.enabled) this.composer.render(0); else this.renderer.render(this.scene, this.camera);
+    const c = this.canvas, w = c.width, h = c.height; c.toBlob((b) => b && done(URL.createObjectURL(b), w, h), 'image/jpeg', 0.93);
+  }
   /** true while a full-screen 2D view (photoreal orbit) covers the canvas: skip 3D rendering to save battery */
   paused = false;
   /** nothing is drawn until the drawing programs are ready: the loader moves smoothly and the first frame is a full one */
@@ -356,14 +378,20 @@ export class World {
       const o = this.overrideScene, tm = this.renderer.toneMapping, ex = this.renderer.toneMappingExposure;
       if (o.toneMapping !== undefined) this.renderer.toneMapping = o.toneMapping;
       if (o.exposure !== undefined) this.renderer.toneMappingExposure = o.exposure;
-      this.renderer.render(o.scene, o.camera);
+      const ao = this.ao as unknown as { scene: THREE.Scene; camera: THREE.Camera; configuration: Record<string, number> } | undefined;
+      if (o.deep && ao) {
+        const c = ao.configuration, keep = [c.aoRadius, c.distanceFalloff, c.intensity]; ao.scene = o.scene; ao.camera = o.camera; c.aoRadius = 0.55; c.distanceFalloff = 0.5; c.intensity = 1.7;
+        const b = this.bloom.enabled, t = this.bloom.threshold, g = this.bloom.strength; this.bloom.enabled = true; this.bloom.threshold = 1.35; this.bloom.strength = 0.16; this.grade.uniforms.uT.value = (this.elapsed * 60) % 97;
+        this.composer.render(dt);
+        this.bloom.enabled = b; this.bloom.threshold = t; this.bloom.strength = g; ao.scene = this.scene; ao.camera = this.camera; [c.aoRadius, c.distanceFalloff, c.intensity] = keep;
+      } else this.renderer.render(o.scene, o.camera);
       this.renderer.toneMapping = tm; this.renderer.toneMappingExposure = ex;
     } else {
       this.sun.target.position.copy(SHADOW_C);
       this.sun.position.copy(SHADOW_C).addScaledVector(this.sunDir, 300);
       // phones draw straight to the screen by day (no post-processing at all); glow is only needed after dark
       if (IS_MOBILE && !this.bloom.enabled) this.renderer.render(this.scene, this.camera);
-      else this.composer.render(dt);
+      else { this.grade.uniforms.uT.value = (this.elapsed * 60) % 97; this.composer.render(dt); }
     }
     this.adapt(raw);
   };

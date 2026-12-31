@@ -1,6 +1,7 @@
 import './net';
 import './styles.css';
 import './lens.css';
+import './signature.css';
 import * as THREE from 'three';
 import gsap from 'gsap';
 import { Q, TIER, RECOVERED, stepDown } from './quality';
@@ -29,6 +30,7 @@ import { lakhTxt } from './sales/pricing';
 import { saveOffline, offlineReady } from './offline';
 import { Lens, streetView, hoursTxt, sunHours } from './ui/lens';
 import { ver } from './ver';
+import { Shell } from './ui/shell';
 
 // ------------------------------------------------------------------ setup
 // Where .glb models are stored as hosted blobs (e.g. a sandboxed demo host), index.html maps their paths to blob urls.
@@ -49,32 +51,20 @@ world.scene.add(buildLandmarks());
 const interior = new Interior(world, $('#roomLabels'));
 interior.onRoom = (id) => document.querySelectorAll<HTMLElement>('#chips .chip').forEach((c) => { const on = c.dataset.r === id; c.classList.toggle('on', on); if (on) c.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); });
 const walk = new Walkthrough(world);
-// photoreal room photos (Higgsfield, from the walkthrough renders): /walk/photo/index.json -> { living: ['living.jpg', ...], ... }
-const PHOTO_KEY: Record<string, string> = { living: 'living', kitchen: 'kitchen', bed2: 'master', bed1: 'bedroom', roadbalcony: 'balcony' };
-let walkPhotos: Record<string, string[]> = {};
-fetch(ver(`./walk/photo/index.json`)).then((r) => (r.ok ? r.json() : {})).then((j) => (walkPhotos = j)).catch(() => {});
-function openWalkPhotos(key: string, title: string) {
-  const list = walkPhotos[key] || [];
-  if (!list.length) return;
-  openModal(`<h2>${title}</h2>
-    <div class="gal">${list.map((f) => `<figure data-s="./walk/photo/${f}"><img loading="lazy" src="./walk/photo/${f}" alt="${title}"></figure>`).join('')}</div>
-    <p class="note">${t('wRealNote')}</p>`);
-  $('#sheet').querySelectorAll<HTMLElement>('figure').forEach((f) => (f.onclick = () => lightbox(f.dataset.s!, title)));
-}
 walk.hooks = {
   label: (n) => room(n),
   onExit: () => closeOverlayMode(),
-  hasPhoto: (id) => !!(PHOTO_KEY[id] && walkPhotos[PHOTO_KEY[id]]?.length),
-  openPhoto: (id, title) => openWalkPhotos(PHOTO_KEY[id], title),
+  unitName: (u) => `${u.id} · ${typ(u.type)}`,
+  onPhotos: () => openSampleFlat(),
   enquireHref: () => waLink(undefined, tx(' I just walked through the sample flat in 3D.', ' મેં હમણાં જ સેમ્પલ ફ્લેટ 3Dમાં જોયો.', ' मैंने अभी सैंपल फ्लैट 3D में देखा।')),
   t: (k) => ({ realNote: t('wRealNote'), back3d: t('wBack3d'), loadFail: t('wLoadFail'), retry: t('wRetry'), clickLook: t('wClickLook'), rooms: t('wRooms'), balcony: t('wBalcony'), entrance: t('wEntrance'), exit: t('close'), enquire: t('enquire'), photo: t('wPhoto'),
-    loading: t('walkLoading'), hintDesk: t('wHintDesk'), hintTouch: t('wHintTouch'), title: `${t('sampleFlat')}, ${typ('A')}` }[k]),
+    loading: t('walkLoading'), hintDesk: t('wHintDesk'), hintTouch: t('wHintTouch'), title: t('sampleFlat') }[k]),
 };
 // Photoreal HD walk-in: the 19 sample-flat photographs, stepped through like a game; the 3D model stays one tap away
 const photoWalk = new PhotoWalk();
 photoWalk.hooks = {
   onExit: () => closeOverlayMode(),
-  on3D: () => { photoWalk.close(); open3DWalk(); },
+  on3D: () => { photoWalk.close(); world.paused = false; void openWalk(); },
   enquireHref: () => waLink(undefined, tx(' I just walked through the sample flat online.', ' મેં હમણાં જ સેમ્પલ ફ્લેટ ઓનલાઇન જોયો.', ' मैंने अभी सैंपल फ्लैट ऑनलाइन देखा।')),
   roomName: room,
   viewName: viewBit,
@@ -124,8 +114,8 @@ function safeSet(k: string, v: string) { try { localStorage.setItem(k, v); } cat
 
 const MORNING = World.morningHour(10), EVENING = 19.6;      // first light rakes across the road and garden faces; dusk lights the windows
 const narrow = () => innerWidth <= 900;
-const CAMPUS_TARGET = new THREE.Vector3(2, 20, 0);
-const CAMPUS_POS = IS_MOBILE && innerWidth < innerHeight ? new THREE.Vector3(182, 92, 138) : new THREE.Vector3(150, 66, 116);
+const CAMPUS_TARGET = new THREE.Vector3(6, 25, 2);
+const CAMPUS_POS = IS_MOBILE && innerWidth < innerHeight ? new THREE.Vector3(176, 62, 128) : new THREE.Vector3(142, 37, 96);
 const CLEAR = 30;      // metres around the camera kept free of neighbouring buildings while a tower is open (those in the way sink by themselves)
 const GH = SITE.groundH, FH = SITE.floorH, NF = SITE.floors;
 const fmtINR = (n: number) => '₹' + Math.round(n).toLocaleString('en-IN');
@@ -147,7 +137,7 @@ function ldLine() {
 loadSkyVis(() => world.touch());
 campus.load((p) => elev(p * 0.94)).then(async () => {
   skyLit(world.scene);
-  campus.setNight(world.night);
+  campus.setNight(world.night); campus.setLight(world.sun.color, world.sun.intensity, world.night);
   await world.prepare();
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));      // two real frames behind the loader: shapes and shadows are on the graphics card
   loaded = true;
@@ -190,9 +180,8 @@ function warmFeatures() {
   const img = (u: string) => new Promise<void>((r) => { const i = new Image(); i.decoding = 'async'; i.onload = i.onerror = () => r(); i.src = u; });
   const get = (u: string) => fetch(u).then((r) => r.blob()).then(() => undefined, () => undefined);
   idle(async () => {
-    await photoWalk.warm();
-    await img(BALCONY.src);
-    await get(ver(`./models/interior_A.glb`));
+    await campus.warm('A'); await campus.warm('C'); await campus.warm('B');
+    await img(BALCONY.src); void get;
   }, 2500);
 }
 
@@ -267,10 +256,11 @@ addEventListener('vp:chat', () => frameView());
 
 // ------------------------------------------------------------------ chrome (mobile-first: one bottom tab bar)
 function activeTab() {
-  if (touring) return 'drone';
+  if (touring) return 'explore';
   if (S.mode === 'balcony' || S.mode === 'interior') return 'balcony';
   if ($('#modal').classList.contains('on')) return modalTab;
   // desktop keeps the panel open as part of exploring: Flats lights up only once the visitor picks homes
+  if (lens.active === 'place') return 'place';
   if (lens.active) return 'explore';
   if (narrow() && S.unit && !$('#card').classList.contains('hidden')) return 'homes';      // a flat picked from Flats keeps Flats lit
   return ctxOpen && (IS_MOBILE || homesPicked || !!S.tower) ? 'homes' : 'explore';
@@ -281,7 +271,7 @@ function renderTabs() {
     ['explore', 'cube', t('tabExplore'), () => { closeModal(); stopTour(); homesPicked = false; goCampus(); if (IS_MOBILE && ctxOpen) setCtxOpen(false); else renderTabs(); }],
     ['homes', 'building', t('tabHomes'), () => { stopTour(); if ($('#modal').classList.contains('on')) closeModal(); if (S.mode === 'balcony' || S.mode === 'interior') closeOverlayMode(); if (lens.active) goCampus(); if (narrow() && S.unit && !$('#card').classList.contains('hidden')) { document.getElementById('cardX')?.click(); homesPicked = true; setCtxOpen(true); return; } const lit = activeTab() === 'homes'; homesPicked = !lit; setCtxOpen(!lit); }],
     ['balcony', 'door', t('tabBalcony'), () => { closeModal(); openWalk('door'); }],
-    ['drone', 'drone', t('tabDrone'), () => { closeModal(); droneTour(); }],
+    ['place', 'pin', tx('Location', 'લોકેશન', 'लोकेशन'), () => { closeModal(); stopTour(); lens.open('place'); }],
     ['more', 'menu', t('tabMore'), () => { stopTour(); openMore(); }],
   ];
   const el = $('#tabs');
@@ -361,7 +351,7 @@ function glideHour(h: number, dur = 2.6) {
 }
 function setHour(h: number, rerender = true) {
   world.setHour(h);
-  campus.setNight(world.night);
+  campus.setNight(world.night); campus.setLight(world.sun.color, world.sun.intensity, world.night);
   context.setNight(world.night);
   const ht = document.getElementById('hourTxt');
   if (ht) ht.textContent = fmtHour(h);
@@ -369,6 +359,7 @@ function setHour(h: number, rerender = true) {
   if (hr && Math.abs(+hr.value - h) > 0.01) hr.value = String(h);
   if (rerender && (world.night > 0.5) !== nightShown) renderDock();
   nightShown = world.night > 0.5;
+  shell?.tick();
   document.body.classList.toggle('night', nightShown);   // the interface follows the light: platinum by day, ink after dark
 }
 let nightShown = false;
@@ -396,7 +387,7 @@ const towerInfo = (tw: string) => {
   const types = [...new Set(us.map((u) => u.type))].join(', ');
   return { avail: us.filter((u) => u.status === 'available').length, total: us.length, types };
 };
-let ctxOpen = !IS_MOBILE;
+let ctxOpen = false;
 function setCtxOpen(v: boolean) {
   ctxOpen = v;
   const c = $('#ctx');
@@ -485,40 +476,33 @@ function renderCard() {
   const P = PLANS[u.type], baths = P.rooms.filter((r) => r.kind === 'toilet').length, balc = P.rooms.some((r) => r.kind === 'balcony');
   c.scrollTop = 0;
   c.innerHTML = `
-    <button class="x" id="cardX" aria-label="${t('close')}">${icon('x')}</button>
-    <div class="hero" id="cardHero" style="background-image:url(${PLAN_IMG[u.type]})"></div>
-    <div class="body">
-      <div class="muted">${t('tower')} ${u.tower}, ${t('floor')} ${u.floor}</div>
-      <h3>${u.id} <span class="badge"><i class="dot ${u.status}"></i>${t(u.status)}</span></h3>
-      ${cardSalesHtml(u)}
-      <div class="actions">
-        <button class="btn primary wide big" id="aTour">${icon('door')}${t('walkthrough')}</button>
-        <button class="btn wide" id="aView">${icon('eye')}${tx('View from this flat', 'આ ફ્લેટમાંથી નજારો', 'इस फ्लैट से नज़ारा')}</button>
-        ${u.tower === 'A' || u.tower === 'B' ? `<button class="btn wide" id="aBal">${icon('cam')}${t('balcony14')}</button>` : ''}
-        <button class="btn" id="aPlan">${icon('plan')}${t('floorPlan')}</button>
-        <button class="btn" id="a3d">${icon('cube')}${t('interior3d')}</button>
-        <button class="btn" id="aCost">${icon('calc')}${t('costSheet')}</button>
-        <button class="btn" id="aShare">${icon('share')}${t('share')}</button>
-        <a class="btn wide wa" id="aWa" href="${waLink(u)}" target="_blank" rel="noopener">${icon('wa')}${t('whatsapp')}</a>
-      </div>
-      ${cardActsHtml(u)}
+    <div class="cd-top"><small>${t('tower')} ${u.tower} · ${t('floor')} ${u.floor}</small><button id="cdFav" class="${shortlist.has(u.id) ? 'on' : ''}" aria-label="${tx('Shortlist', 'પસંદ કરો', 'पसंद करें')}">${icon('heart')}</button><button id="cardX" aria-label="${t('close')}">${icon('x')}</button></div>
+    <div class="cd-h"><h3>${u.id}</h3><span><i class="dot ${u.status}"></i>${t(u.status)}</span></div>
+    <p class="cd-s">2 BHK · ${typ(u.type)} · ${L(TAG3[u.tag])}</p>
+    <button class="cd-plan" id="aPlan" style="background-image:url(${PLAN_IMG[u.type]})"><span class="pill">${t('floorPlan')}${icon('expand')}</span></button>
+    <div class="cd-k"><div><small>${t('roomArea')}</small><b>${sqft(u.roomArea)}</b></div><div><small>${t('height')}</small><b>${u.heightM.toFixed(0)} ${tx('m', 'મીટર', 'मीटर')}</b></div></div>
+    <div class="cd-go"><button class="pill cream" id="aTour">${tx('Step inside', 'અંદર જાઓ', 'अंदर जाएँ')}${icon('go')}</button><button class="pill round" id="aUp" aria-label="${tx('Floor up', 'ઉપરનો માળ', 'ऊपर की मंज़िल')}" ${u.floor >= NF ? 'disabled' : ''}>${icon('down')}</button><button class="pill round" id="aDn" aria-label="${tx('Floor down', 'નીચેનો માળ', 'नीचे की मंज़िल')}" ${u.floor <= 1 ? 'disabled' : ''}>${icon('down')}</button></div>
+    <div class="cd-l"><button id="aView">${icon('eye')}${tx('Balcony view', 'બાલ્કનીનો નજારો', 'बालकनी का नज़ारा')}</button><button id="aCost">${icon('calc')}${t('costSheet')}</button><button id="aShare">${icon('share')}${t('share')}</button></div>
+    <details class="cd-m"><summary>${tx('Price, visit and details', 'કિંમત, વિઝિટ અને વિગતો', 'कीमत, विज़िट और विवरण')}${icon('down')}</summary>
+      ${cardSalesHtml(u)}${cardActsHtml(u)}
+      <a class="btn wide wa" id="aWa" href="${waLink(u)}" target="_blank" rel="noopener">${icon('wa')}${t('whatsapp')}</a>
+      ${u.tower === 'A' || u.tower === 'B' ? `<button class="btn wide" id="aBal">${icon('cam')}${t('balcony14')}</button>` : ''}
       <div class="kv">
-        <div><small>${t('roomArea')}</small><b>${sqft(u.roomArea)}</b><small>${u.roomAreaM2} ${tx('sq m', 'ચો. મીટર', 'वर्ग मीटर')}</small></div>
-        <div><small>${t('facing')}</small><b>${L(DIR3[u.facing])}</b><small>${L(TAG3[u.tag])}</small></div>
-        <div><small>${t('height')}</small><b>${u.heightM.toFixed(0)} ${tx('m', 'મીટર', 'मीटर')}</b><small>${tx(`Floor ${u.floor} of 14`, `14માંથી ${u.floor}મો માળ`, `14 में से ${u.floor}वीं मंज़िल`)}</small></div>
-        <div><small>${tx('Direct sun, winter', 'સીધો તડકો, શિયાળો', 'सीधी धूप, सर्दी')}</small><b>${hoursTxt(lens.hoursFor(u, 0))}</b><small>${tx('calculated', 'ગણતરી મુજબ', 'गणना से')}</small></div>
-        <div><small>${tx('Direct sun, summer', 'સીધો તડકો, ઉનાળો', 'सीधी धूप, गर्मी')}</small><b>${hoursTxt(lens.hoursFor(u, 2))}</b><small>${tx('calculated', 'ગણતરી મુજબ', 'गणना से')}</small></div>
+        <div><small>${t('facing')}</small><b>${L(DIR3[u.facing])}</b></div>
         <div><small>${t('type')}</small><b>2 BHK, ${u.type}</b><small>${baths} ${tx('toilets', 'ટોઇલેટ', 'टॉयलेट')}${balc ? `, ${tx('balcony', 'બાલ્કની', 'बालकनी')}` : ''}</small></div>
+        <div><small>${tx('Direct sun, winter', 'સીધો તડકો, શિયાળો', 'सीधी धूप, सर्दी')}</small><b>${hoursTxt(lens.hoursFor(u, 0))}</b></div>
+        <div><small>${tx('Direct sun, summer', 'સીધો તડકો, ઉનાળો', 'सीधी धूप, गर्मी')}</small><b>${hoursTxt(lens.hoursFor(u, 2))}</b></div>
       </div>
-    </div>`;
-  $('#cardHero').onclick = () => lightbox(PLAN_IMG[u.type], `${typ(u.type)}, ${t('floorPlan')}`);
+    </details>`;
+  const go = (d: number) => { const v = unitsOf(u.tower, u.floor + d).find((x) => x.no === u.no); if (v) selectUnit(v.id); };
+  $('#aUp').onclick = () => go(1); $('#aDn').onclick = () => go(-1);
+  $('#cdFav').onclick = () => { if (shortlist.has(u.id)) shortlist.delete(u.id); else shortlist.add(u.id); safeSet('vp-short', JSON.stringify([...shortlist])); $('#cdFav').classList.toggle('on', shortlist.has(u.id)); };
   bindCardSales(u);
   $('#cardX').onclick = () => { trackOpen(null); if (S.tower) selectTower(S.tower, S.floor); };
   const ab = document.getElementById('aBal');
-  if (ab) ab.onclick = () => openWalk('balcony');
-  $('#aTour').onclick = () => openWalk('door');
+  if (ab) ab.onclick = () => void openBalconyView();
+  $('#aTour').onclick = () => openWalk('door', u);
   $('#aView').onclick = () => void lens.openView(u);
-  $('#a3d').onclick = () => openInterior(u.type);
   $('#aPlan').onclick = () => openPlan(u);
   $('#aCost').onclick = () => openCost(u);
   $('#aShare').onclick = async () => {
@@ -543,9 +527,9 @@ function towerCam(tw: string, floor?: number | null) {
   if (out.lengthSq() < 0.01) out.set(1, 0, 0);
   const side = new THREE.Vector3(-out.z, 0, out.x);
   const fy = floor ? GH + floor * FH : 26;
-  const dist = floor ? (IS_MOBILE ? 52 : 40) : (IS_MOBILE ? 128 : 92);
+  const dist = floor ? (IS_MOBILE ? 46 : 33) : (IS_MOBILE ? 118 : 82);
   const pos = new THREE.Vector3(c.x, 0, c.z).addScaledVector(out, dist).addScaledVector(side, dist * 0.45);
-  pos.y = floor ? fy + (IS_MOBILE ? 34 : 26) : 58;
+  pos.y = floor ? fy + (IS_MOBILE ? 32 : 24) : 46;
   const target = new THREE.Vector3(c.x, floor ? fy - 2 : 22, c.z);
   return { pos, target };
 }
@@ -608,13 +592,11 @@ function selectUnit(id: string) {
     renderCtx(); renderCard(); syncHash();
     return;
   }
-  const [x0, x1, y0, y1] = u.flat.rect;
-  const c = toV((x0 + x1) / 2, (y0 + y1) / 2, GH + u.floor * FH);
-  const { pos } = towerCam(u.tower, u.floor);
-  const dir = pos.clone().sub(c).setY(0).normalize();
-  const p = c.clone().addScaledVector(dir, IS_MOBILE ? 50 : 42).setY(c.y + (IS_MOBILE ? 44 : 30));
-  const tg = c.clone();
-  world.flyTo(p, tg, 1.4);
+  const [x0, x1, y0, y1] = u.flat.rect, d = ({ N: [0, 1], S: [0, -1], E: [1, 0], W: [-1, 0] } as const)[u.facing], sd = u.flat.views[1] ? ({ N: [0, 1], S: [0, -1], E: [1, 0], W: [-1, 0] } as const)[u.flat.views[1].dir] : [d[1] * 0.4, -d[0] * 0.4];
+  // look down into the open home from its balcony side, a little from the corner
+  const c = toV((x0 + x1) / 2, (y0 + y1) / 2, GH + (u.floor - 1) * FH + 1), R = narrow() ? 25 : 19.5;
+  const p = c.clone().add(new THREE.Vector3(d[0] * 0.72 + sd[0] * 0.42, 1.02, -(d[1] * 0.72 + sd[1] * 0.42)).normalize().multiplyScalar(R));
+  world.flyTo(p, c, 2.2);
   renderCtx(); renderCard(); rebuildUnitLabels(); syncHash();
 }
 function refreshFloor() {
@@ -687,33 +669,33 @@ function closeInside() {
   if (walk.active) walk.close();
   interior.close();
 }
-async function openWalk(at: 'door' | 'balcony' = 'door') {
+/** the flat the visitor walks through when none is picked: a high, road-facing home whose morning sun comes straight in */
+const SHOW = UNITS.find((u) => u.tower === 'A' && u.floor === 12 && u.facing === 'E' && u.status === 'available') ?? UNITS.find((u) => u.tower === 'A' && u.floor === 12 && u.facing === 'E')!;
+let walkBack: string | null = null;
+async function openWalk(at: 'door' | 'balcony' = 'door', unit?: Unit, roomId?: string) {
+  const u = unit ?? (S.unit ? UNIT_BY_ID.get(S.unit)! : SHOW);
   walk.enterImmersive();                       // must run inside the tap: fullscreen + landscape lock on phones
-  stopTour();
+  stopTour(); shell.land(); shell.orbit(0); shell.hover(null);
   quitLens();
   if (S.mode === 'balcony') exitBalcony();
   if (S.mode === 'interior' && !walk.active) interior.close();
-  if (walk.active) walk.close();
   closeModal();
+  walkBack = S.unit;
+  if (world.hour > 11.5 && world.hour < 15 || world.night > 0.02 && world.night < 0.4) setHour(9.2);      // flat noon light and half-dark are kind to no room
   S.mode = 'interior';
   renderAll();
-  world.paused = true;      // the photographs cover the whole screen: nothing to draw behind them
-  if (TIER < 1) release(world.scene);
+  world.paused = false;
   syncHash();
-  const opening = photoWalk.open(at); renderHud();
-  await opening;
-  if (S.mode !== 'interior') { photoWalk.close(); world.paused = false; world.touch(); return; }      // left again while it was still opening
+  await walk.open(u, undefined, at);
+  if (roomId && walk.ready) walk.goRoom(roomId === 'balcony' && at === 'door' ? 'balcony' : roomId);
   syncHash();
 }
-async function open3DWalk(at: 'door' | 'balcony' = 'door') {
-  world.paused = false;
-  stopTour();
-  closeModal();
-  S.mode = 'interior';
-  renderAll();
-  if (TIER < 1) release(world.scene);
-  await walk.open(undefined, at);
-  syncHash();
+/** the real sample flat, in photographs */
+async function openPhotoWalk() {
+  walk.enterImmersive(); stopTour(); quitLens(); if (walk.active) walk.close(); closeModal();
+  S.mode = 'interior'; renderAll(); world.paused = true;
+  const opening = photoWalk.open('door'); renderHud(); await opening;
+  if (S.mode !== 'interior') { photoWalk.close(); world.paused = false; world.touch(); }
 }
 async function openInterior(type: 'A' | 'B' | 'C') {
   stopTour();
@@ -744,6 +726,7 @@ function closeOverlayMode() {
   if (walk.active) {
     closeInside();
     S.mode = 'campus';
+    if (walkBack && UNIT_BY_ID.has(walkBack)) { const b = walkBack; walkBack = null; S.tower = null; S.floor = null; setTimeout(() => { world.resize(); selectUnit(b); }, IS_MOBILE ? 140 : 0); return; }
     if (IS_MOBILE) { S.unit = null; S.tower = null; S.floor = null; balReturn = null; homesPicked = false; if (ctxOpen) setCtxOpen(false); setTimeout(() => { world.resize(); goCampus(); renderTabs(); }, 120); return; }
   }
   const wasBalcony = S.mode === 'balcony';
@@ -902,6 +885,7 @@ function stopTour() {
   if (!document.body.classList.contains('presenting')) hint(t('tapTower'));
 }
 canvas.addEventListener('pointerdown', () => { if (touring) stopTour(); });
+canvas.addEventListener('pointerleave', () => shell.hover(null));
 $('#tourSkip').onclick = () => stopTour();
 
 // ------------------------------------------------------------------ 3D labels & picking
@@ -938,7 +922,7 @@ function rebuildUnitLabels() {
     el.onclick = () => selectUnit(u.id);
     labelLayer.appendChild(el);
     const [x0, x1, y0, y1] = u.flat.rect;
-    unitLabelEls.push({ el, pos: toV((x0 + x1) / 2, (y0 + y1) / 2, GH + u.floor * FH + 0.6) });
+    unitLabelEls.push({ el, pos: toV((x0 + x1) / 2, (y0 + y1) / 2, GH + u.floor * FH + 1.2) });
   }
 }
 const pv = new THREE.Vector3();
@@ -960,7 +944,7 @@ function placeTowers(show: boolean) {
   const W = crowded ? MINI_W : FULL_W, H = crowded ? MINI_H : FULL_H;
   pts.sort((a, b) => b.y - a.y);
   const boxes: { x: number; top: number; bot: number }[] = [];
-  const roof = document.body.classList.contains('presenting') ? 2 : 62;      // the top bar is away while presenting
+  const roof = document.body.classList.contains('presenting') ? 2 : 112;      // the top bar is away while presenting
   for (const p of pts) {
     let lift = 0;
     const clash = () => boxes.some((q) => Math.abs(q.x - p.x) < W + GAP && p.y - STEM - lift > q.top - GAP && p.y - STEM - lift - H < q.bot + GAP);
@@ -1046,23 +1030,25 @@ function tapLabel(x: number, y: number) {
 canvas.addEventListener('pointerup', (e) => {
   const at = downAt, touch = e.pointerType !== 'mouse';
   if (IS_MOBILE && at && Math.hypot(e.clientX - at.x, e.clientY - at.y) <= 14 && e.timeStamp - at.t < 700 && S.mode !== 'balcony' && !lens.view && !touring && tapLabel(e.clientX, e.clientY)) return;
-  if (!downAt || S.mode === 'balcony' || S.mode === 'interior' || lens.view || lens.active === 'place') return;
+  if (!downAt || shell.drone.active || S.mode === 'balcony' || S.mode === 'interior' || lens.view || lens.active === 'place') return;
   const moved = Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y);
   if (moved > (touch ? 14 : 6) || e.timeStamp - downAt.t > 700) return;
   const hit = pick(e.clientX, e.clientY);
   if (hit?.unit) selectUnit(hit.unit);
+  else if (hit?.home) selectUnit(hit.home);
   else if (hit?.tower && hit.tower !== S.tower) selectTower(hit.tower);
   else if (hit?.tower && !S.floor) selectFloor(8);
 });
 canvas.addEventListener('pointermove', (e) => {
-  if (IS_MOBILE || S.mode === 'balcony' || S.mode === 'interior' || lens.view || lens.active === 'place' || e.buttons) return;
+  if (IS_MOBILE || S.mode === 'balcony' || S.mode === 'interior' || lens.view || lens.active === 'place' || e.buttons || shell.drone.active) { shell.hover(null); return; }
   const hit = pick(e.clientX, e.clientY);
   canvas.style.cursor = hit ? 'pointer' : 'grab';
   const hv = hit?.unit ?? null;
   if (hv !== S.hover) { S.hover = hv; refreshFloor(); }
   towerLabels.forEach((l) => l.el.classList.toggle('on', hit?.tower === l.tw));
+  const hu = hit?.unit ?? hit?.home; shell.hover(hu && hu !== S.unit && !shell.drone.active ? UNIT_BY_ID.get(hu)! : null, e.clientX, e.clientY);
 });
-function pick(x: number, y: number): { unit?: string; tower?: string } | null {
+function pick(x: number, y: number): { unit?: string; tower?: string; home?: string } | null {
   ndc.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1);
   ray.setFromCamera(ndc, world.camera);
   if (campus.unitPick.length) {
@@ -1070,7 +1056,11 @@ function pick(x: number, y: number): { unit?: string; tower?: string } | null {
     if (h) return { unit: h.object.userData.unit };
   }
   const h = ray.intersectObjects(campus.towerPick, false)[0];
-  return h ? { tower: h.object.userData.tower } : null;
+  if (!h) return null;
+  const tower = h.object.userData.tower as string, f = Math.floor((h.point.y - GH) / FH) + 1, n = h.face!.normal, px = h.point.x - n.x * 1.5, pn = -(h.point.z - n.z * 1.5);
+  if (f < 1 || f > NF || S.floor) return { tower };
+  let best: Unit | undefined, bd = 1e9; for (const u of unitsOf(tower, f)) { const [a, b, c, d] = u.flat.rect, q = Math.hypot(Math.max(a - px, 0, px - b), Math.max(c - pn, 0, pn - d)); if (q < bd) { bd = q; best = u; } }
+  return { tower, home: best?.id };
 }
 /** is anything open that Back (or Esc) should close before leaving the page? */
 const guideOpen = () => !$('#guide').classList.contains('hidden');
@@ -1164,13 +1154,13 @@ function openSampleFlat() {
       <div class="thumbs">${SAMPLE_FLAT.stills.map((s) => `<img loading="lazy" src="${s}" alt="Sample flat">`).join('')}</div>
     </div>
     <div class="rowb">
-      <button class="btn primary" id="sf3d">${icon('door')}${t('walkthrough')}</button>
+      <button class="btn primary" id="sf3d">${icon('door')}${t('walkthrough')}</button><button class="btn" id="sfPh">${icon('cam')}${tx('Photo walk', 'ફોટો વૉક', 'फ़ोटो वॉक')}</button>
       ${['A', 'B', 'C'].map((k) => `<button class="btn" data-ty="${k}">${icon('cube')}${t('interior3d')} ${k}</button>`).join('')}
       <a class="btn" href="${waLink(undefined, tx(' I would like to visit the sample flat.', ' મારે સેમ્પલ ફ્લેટ જોવા આવવું છે.', ' मैं सैंपल फ्लैट देखने आना चाहता हूँ।'))}" target="_blank" rel="noopener">${icon('wa')}${tx('Book a site visit', 'સાઇટ વિઝિટ બુક કરો', 'साइट विज़िट बुक करें')}</a>
     </div>
     <p class="note">${tx('Video recorded in the Vraj Platinum sample flat, Sarthana. The 3D interiors use the same finishes.', 'સરથાણા ખાતે વ્રજ પ્લેટિનમના સેમ્પલ ફ્લેટમાં ઉતારેલો વીડિયો. 3D ઇન્ટિરિયરમાં એ જ ફિનિશ છે.', 'सरथाणा में व्रज प्लैटिनम के सैंपल फ्लैट में बना वीडियो। 3D इंटीरियर में वही फ़िनिश है।')}</p>`);
   $('#sheet').querySelectorAll<HTMLImageElement>('.thumbs img').forEach((i) => (i.onclick = () => lightbox(i.src, t('sampleFlat'))));
-  $('#sf3d').onclick = () => { closeModal(); openWalk(); };
+  $('#sf3d').onclick = () => { closeModal(); openWalk(); }; $('#sfPh').onclick = () => { closeModal(); void openPhotoWalk(); };
   $('#sheet').querySelectorAll<HTMLElement>('[data-ty]').forEach((b) => (b.onclick = () => { closeModal(); openInterior(b.dataset.ty as 'A' | 'B' | 'C'); }));
 }
 
@@ -1238,19 +1228,8 @@ function openSpecs() {
 }
 
 function openPlan(u: Unit) {
-  const P = PLANS[u.type];
-  openModal(`<h2>${t('floorPlan')}, ${typ(u.type)}</h2>
-    <div class="cols"><div><img src="${PLAN_IMG[u.type]}" style="width:100%;border-radius:14px;background:#fff;cursor:zoom-in" id="planImg" alt="Plan"></div>
-    <div><div class="muted">${u.id}</div>
-      ${P.rooms.filter((r) => r.dim).map((r) => `<div class="spec"><b>${room(r.name)}</b><span>${r.dim}</span></div>`).join('')}
-      <div class="spec"><b>${t('roomArea')}</b><b>${sqft(u.roomArea)}</b></div>
-      <p class="note">${tx('Room sizes as printed in the brochure. RERA carpet and super built-up areas are as per the developer’s agreement.', 'રૂમની સાઇઝ બ્રોશર મુજબ. RERA કાર્પેટ અને સુપર બિલ્ટ-અપ એરિયા ડેવલપરના કરાર મુજબ.', 'कमरों के माप ब्रोशर के अनुसार। RERA कार्पेट और सुपर बिल्ट-अप एरिया डेवलपर के एग्रीमेंट के अनुसार।')}</p>
-      <div class="rowb"><button class="btn primary" id="p3d">${icon('cube')}${t('interior3d')}</button>${u.tower === 'A' || u.tower === 'B' ? `<button class="btn" id="pBal">${icon('eye')}${t('balcony14')}</button>` : ''}</div>
-    </div></div>`);
-  $('#planImg').onclick = () => lightbox(PLAN_IMG[u.type], `${typ(u.type)}, ${t('floorPlan')}`);
-  $('#p3d').onclick = () => { closeModal(); openInterior(u.type); };
-  const pb = document.getElementById('pBal');
-  if (pb) pb.onclick = () => { closeModal(); openWalk('balcony'); };
+  openModal(shell.planHtml(u)); shell.bindPlan(u);
+  const pi = document.getElementById('planImg'); if (pi) pi.parentElement!.onclick = () => lightbox(PLAN_IMG[u.type], `${typ(u.type)}, ${t('floorPlan')}`);
 }
 
 function openCost(u: Unit) {
@@ -1430,6 +1409,7 @@ function syncHash() {
 function route() {
   const p = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   if (p[0] === 'balcony') { openWalk('balcony'); return; }
+  if (p[0] === 'fly') { goCampus(); shell.fly(); return; }
   if (p[0] === 'tour') { droneTour(); return; }
   const lz = ({ surroundings: 'place', amenities: 'amen', sunlight: 'sun' } as const)[p[0] as 'amenities'];
   if (p[0] === 'ar') { goCampus(); void openAR(); return; }
@@ -1445,11 +1425,19 @@ function route() {
   } else goCampus();
 }
 
+// ------------------------------------------------------------------ the glass interface
+const shell = new Shell({
+  world, narrow, mode: () => S.mode, tower: () => S.tower, lensOn: () => !!lens.active, setHour: (h) => { gsap.killTweensOf(hourTw); hourTo = null; setHour(h); }, glide: glideHour, hour: () => world.hour,
+  campus: () => { goCampus(); if (ctxOpen) setCtxOpen(false); }, tour: () => { shell.orbit(0); void droneTour(); }, gallery: () => openGallery(), floors: () => { homesPicked = !ctxOpen; setCtxOpen(!ctxOpen); },
+  facade: () => { goCampus(); const p = campus.balconyPose(SHOW, 0); world.flyTo(p.pos.clone().add(new THREE.Vector3(30, -9, 15)), p.pos.clone().add(new THREE.Vector3(-4, -7, 6)), 2.6); },
+  places: () => lens.open('place'), reset: () => { stopTour(); if (S.unit) selectUnit(S.unit); else goCampus(); }, walk: (u, r) => void openWalk('door', u, r), closeModal, touch: () => { stopTour(); world.stopFlight(); lastInteract = Date.now(); }, hint,
+});
 // ------------------------------------------------------------------ boot
 function renderAll() {
   syncPhoto();
   renderBrand(); renderTabs(); renderCtx(); renderCard(); renderDock(); renderHud();
   rebuildUnitLabels(); updateTowerLabelText();
+  shell.render();
   if (!entered) ldLine();
   document.documentElement.lang = getLang();
 }
@@ -1522,4 +1510,4 @@ addEventListener('vite:preloadError', (e) => {
   if (safeGet('vp-fresh') === __BUILD__) { toast(tx('Could not load. Check the connection.', 'લોડ ન થયું. ઇન્ટરનેટ તપાસો.', 'लोड नहीं हुआ। इंटरनेट जाँचें।')); return; }
   safeSet('vp-fresh', __BUILD__); location.reload();
 });
-(window as unknown as { vp: unknown }).vp = { gsap, lens, units: UNIT_BY_ID, walk, openWalk, world, campus, ground, context, trees, S, droneTour, stopTour, selectUnit, openBalconyView, openInterior, showGuide, goCampus, setHour, selectTower, selectFloor, photoWalk };
+(window as unknown as { vp: unknown }).vp = { gsap, lens, units: UNIT_BY_ID, walk, openWalk, world, campus, ground, context, trees, S, droneTour, stopTour, selectUnit, openBalconyView, openInterior, showGuide, goCampus, setHour, selectTower, selectFloor, photoWalk, shell, interior };
