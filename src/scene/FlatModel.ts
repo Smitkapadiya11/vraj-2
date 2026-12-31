@@ -116,7 +116,7 @@ export function loadFlat(type: FlatType, L: Light, tag: string, onProgress?: (p:
 const clean = (n: string) => (n || '').replace(/\.\d+$/, '');
 const shapes = new Map<FlatType, Promise<THREE.Group>>();
 function shape(t: FlatType, p: (v: number) => void) { let s = shapes.get(t); if (!s) { s = gltf.loadAsync(ver(`${BASE}/${t}/flat.glb`), (e) => e.total && p(e.loaded / e.total)).then((g) => g.scene); s.catch(() => shapes.delete(t)); shapes.set(t, s); } return s; }
-const GLASS = new THREE.MeshPhysicalMaterial({ color: 0xf2f7f7, roughness: 0.03, metalness: 0, transparent: true, opacity: 0.10, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.3 });
+const GLASS = new THREE.MeshPhysicalMaterial({ color: 0xf2f7f7, roughness: 0.03, metalness: 0, transparent: true, opacity: 0.07, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 0.42 });
 /** curtains of voile: the daylight behind them makes them glow */
 function sheer(L: Light) {
   return new THREE.ShaderMaterial({
