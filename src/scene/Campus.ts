@@ -150,7 +150,7 @@ export class Campus {
       m.metalness = 0; m.roughness = 0.05; m.envMapIntensity = 1.2;
     }
     if (n === 'solar') {
-      m.metalness = 0; m.roughness = 0.24; m.envMapIntensity = 0.55;
+      m.metalness = 0; m.roughness = TIER === 2 ? 0.24 : 0.42; m.envMapIntensity = TIER === 2 ? 0.55 : 0.3;
       // framed panels, 1.1 x 2.2 m, with their cells
       m.onBeforeCompile = (q) => {
         q.vertexShader = q.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vSp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSp = (modelMatrix * vec4(position, 1.0)).xz;');

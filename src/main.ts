@@ -115,7 +115,7 @@ function safeSet(k: string, v: string) { try { localStorage.setItem(k, v); } cat
 const MORNING = World.morningHour(10), EVENING = 19.6;      // first light rakes across the road and garden faces; dusk lights the windows
 const narrow = () => innerWidth <= 900;
 const CAMPUS_TARGET = new THREE.Vector3(6, 25, 2);
-const CAMPUS_POS = IS_MOBILE && innerWidth < innerHeight ? new THREE.Vector3(176, 62, 128) : new THREE.Vector3(156, 15, 62);
+const CAMPUS_POS = IS_MOBILE && innerWidth < innerHeight ? new THREE.Vector3(192, 34, 118) : new THREE.Vector3(156, 15, 62);
 const CLEAR = 30;      // metres around the camera kept free of neighbouring buildings while a tower is open (those in the way sink by themselves)
 const GH = SITE.groundH, FH = SITE.floorH, NF = SITE.floors;
 const fmtINR = (n: number) => '₹' + Math.round(n).toLocaleString('en-IN');

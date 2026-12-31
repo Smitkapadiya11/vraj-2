@@ -124,3 +124,4 @@ html.walk-land .w-foot, body.touch .w-foot { left: auto; right: var(--edge); tra
 
 .cp-top .seg { flex: 0 0 auto; width: auto; position: static; inset: auto; }
 #modal .sheet:has(.plansheet) { background: #1a2728; }
+@media (max-width: 900px) { #tabs { height: 52px; padding: 4px; align-items: center; } #tabs button { height: 44px; min-height: 0 !important; } }
