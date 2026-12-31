@@ -28,7 +28,7 @@ export class Shell {
     this.sun();
     el('clock', 'glass clock'); el('rail', 'glass rail'); el('sub', 'subbar'); el('foot', 'footl'); el('shots', 'footr'); el('tip', 'glass tip'); el('cockpit', 'cockpit hidden'); el('flash', 'flash');
     a.world.onTick((dt) => { if (this.spin) { const c = a.world.controls, o = a.world.camera.position.clone().sub(c.target).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.spin * dt); a.world.camera.position.copy(c.target).add(o); a.world.touch(400); } });
-    a.world.canvas.addEventListener('pointerdown', () => this.orbit(0));
+    a.world.canvas.addEventListener('pointerdown', () => this.orbit(0)); a.world.onFly = () => this.orbit(0);
     this.drone.onHud = (alt, spd, hdg) => { const q = (id: string) => $(`#cockpit ${id}`); q('.alt').textContent = `${alt.toFixed(0)} m`; q('.spd').textContent = `${spd.toFixed(0)} m/s`; q('.hdg').textContent = `${hdg.toFixed(0).padStart(3, '0')}°`; };
     addEventListener('keydown', (e) => { if (!this.drone.active) return; if (e.key === 'Escape') { e.stopImmediatePropagation(); this.land(); } if (e.key === 'p' || e.key === 'P') this.photo(); }, true);
     document.addEventListener('fullscreenchange', () => this.render());

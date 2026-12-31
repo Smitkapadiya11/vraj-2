@@ -468,9 +468,9 @@ export class Campus {
     const side = f.views[1] ? DIR_VEC[f.views[1].dir as keyof typeof DIR_VEC] : [x0 + x1 < -28 ? 1 : -1, 0];
     const X = new THREE.Vector3(side[0], 0, -side[1]).multiplyScalar(f.type === 'A' ? -1 : 1);
     const along = Math.abs(X.x) > 0.5 ? x1 - x0 : y1 - y0, deep = Math.abs(X.x) > 0.5 ? y1 - y0 : x1 - x0;
-    const w = { A: 12.0, B: 10.5, C: 11.2 }[f.type as FlatType], k = Math.min(1.08, along / w), kz = Math.min(1.04, deep / 7.1);
+    const w = { A: 11.84, B: 10.56, C: 10.72 }[f.type as FlatType], k = Math.min(1.09, along / w), mid = { A: 0.26, B: 0, C: -0.33 }[f.type as FlatType], kz = Math.min(1.04, deep / 7.1);
     const m = new THREE.Matrix4().makeBasis(X.clone().multiplyScalar(k), new THREE.Vector3(0, 1, 0), Z.clone().multiplyScalar(kz));
-    m.setPosition(toV((x0 + x1) / 2, (y0 + y1) / 2)); return m;
+    m.setPosition(toV((x0 + x1) / 2, (y0 + y1) / 2).addScaledVector(X, -mid * k)); return m;      // walls of neighbouring homes meet, never overlap
   }
   private openFloor(block: BlockDef, floor: number) {
     const y = GH + (floor - 1) * FH + 0.32;
@@ -512,10 +512,10 @@ export class Campus {
   /** daylight, sunbeam bounce and lamps for the open floor, from the clock */
   setLight(sunCol: THREE.Color, sunI: number, night: number) {
     const d = 1 - night;
-    this.light.sky.value.setRGB(0.9, 0.96, 1.05).multiplyScalar(0.75 * d + 0.012);
-    this.light.sun.value.copy(sunCol).multiplyScalar(0.16 * sunI * d);
-    this.light.lamp.value.setRGB(1, 0.9, 0.78).multiplyScalar(0.10 + 0.95 * night);
-    this.light.open.value.setRGB(0.66 * d + 0.02, 0.74 * d + 0.03, 0.86 * d + 0.06).multiplyScalar(1.05);
+    this.light.sky.value.setRGB(0.9, 0.96, 1.05).multiplyScalar(1.15 * d + 0.012);
+    this.light.sun.value.copy(sunCol).multiplyScalar(0.24 * sunI * d);
+    this.light.lamp.value.setRGB(1, 0.9, 0.78).multiplyScalar(0.22 + 0.80 * night);
+    this.light.open.value.setRGB(0.66 * d + 0.02, 0.74 * d + 0.03, 0.86 * d + 0.06).multiplyScalar(1.35); this.light.lift.value = 1 - 0.7 * night;
     this.light.glow.value = 0.25 + 0.75 * night;
   }
 
@@ -531,7 +531,7 @@ export class Campus {
       const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 3, y1 - y0), PICK); m.position.copy(toV((x0 + x1) / 2, (y0 + y1) / 2, y + 1.5)); m.userData.unit = u.id;
       this.overlay.add(m); this.unitPick.push(m);
       if (!sel && !hov) continue;
-      const w = sel ? 0.10 : 0.06, mat = sel ? GOLD : WHITE;
+      const w = sel ? 0.06 : 0.04, mat = sel ? GOLD : WHITE;
       for (const [a, b, c, d] of [[x0, x1, y0, y0 + w], [x0, x1, y1 - w, y1], [x0, x0 + w, y0, y1], [x1 - w, x1, y0, y1]]) { const l = new THREE.Mesh(new THREE.BoxGeometry(b - a, 0.05, d - c), mat); l.position.copy(toV((a + b) / 2, (c + d) / 2, y + 2.95)); l.renderOrder = 6; this.overlay.add(l); }
     }
   }

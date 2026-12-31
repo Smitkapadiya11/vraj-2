@@ -253,13 +253,13 @@ export class World {
     } else {
       // after sunset a soft moon takes over the key light, so the architecture still reads
       this.sunDir.copy(MOON);
-      this.sun.intensity = 0.62 * this.night;
-      this.sun.color.setRGB(0.5, 0.64, 1);
+      this.sun.intensity = 0.50 * this.night;
+      this.sun.color.setRGB(0.66, 0.74, 1);
     }
     const n = this.night, dusk = THREE.MathUtils.smoothstep(elev, -9, -3) * (1 - THREE.MathUtils.smoothstep(elev, 3, 10));
     this.hemi.intensity = 1.05 - 0.62 * n;
-    this.hemi.color.setRGB(0.86 - 0.56 * n, 0.93 - 0.48 * n, 1.0 - 0.12 * n);
-    this.hemi.groundColor.setRGB(0.66 * day + 0.1, 0.56 * day + 0.1, 0.42 * day + 0.16);
+    this.hemi.color.setRGB(0.86 - 0.44 * n, 0.93 - 0.47 * n, 1.0 - 0.36 * n);
+    this.hemi.groundColor.setRGB(0.66 * day + 0.26 * n, 0.56 * day + 0.19 * n, 0.42 * day + 0.12 * n);      // at night the street lamps glow back up from the ground
     this.renderer.toneMappingExposure = 0.86 + 0.34 * n + 0.12 * dusk;
     const fog = this.scene.fog as THREE.FogExp2;
     // haze takes the sky's horizon tint: pale blue at noon, warm gold near sunrise/sunset, deep blue at night
@@ -311,7 +311,7 @@ export class World {
   /** Smooth camera flight. Long moves arc up and over (drone-like) instead of cutting through towers. */
   private landed?: () => void;
   flyTo(pos: THREE.Vector3, target: THREE.Vector3, dur = 2.2, ease = 'power3.inOut') {
-    this.stopFlight();
+    this.stopFlight(); this.onFly?.();
     const p0 = this.camera.position.clone(), t0 = this.controls.target.clone();
     const dist = p0.distanceTo(pos);
     const lift = Math.min(90, dist * 0.32);
@@ -332,6 +332,7 @@ export class World {
     });
   }
   flight = { t: 0 };
+  onFly?: () => void;
   /** an interrupted flight still reports back, so nobody waits for it for ever */
   stopFlight() { gsap.killTweensOf(this.flight); const l = this.landed; this.landed = undefined; l?.(); }
 

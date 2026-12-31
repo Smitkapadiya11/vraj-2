@@ -278,7 +278,7 @@ float band(float x, float a, float b, float w){ return smoothstep(a - w, a + w, 
   diffuseColor.rgb = mix(c, avg, aa);
   float lit = step(0.6, hh(vec3(mod(bay, 64.0), fl, floor(seed * 97.0 + 0.5)))) * win;`)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.12, win * (1.0 - aa));')
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vec3(1.0, 0.72, 0.42) * 0.8 * uNight * mix(lit, 0.1, aa);');
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vec3(1.0, 0.70, 0.40) * 0.42 * uNight * mix(lit, 0.1, aa);');
     });
   }
 

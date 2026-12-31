@@ -41,7 +41,7 @@ for d in P['doors']:
     if T == 'B' and d['o'] == 'h' and 2 < x < 2.6: k.update(c=(R['bed2'][0] - .055, .53), o='v', w=.8)      # as in the brochure: the master bedroom opens from the dining side
     doors.append(k)
 wins = []
-DROP = {'A': [(-3.55, 3.54)], 'B': [(5.13, -.9)], 'C': [(4.88, 2.13)]}[T]
+DROP = {'A': [(-3.55, 3.54), (6.02, .24)], 'B': [(5.13, -.9), (-5.13, -.02)], 'C': [(-5.54, .11), (3.25, 3.7)]}[T]      # windows exactly where the brochure draws them: the wall shared with the next home is solid
 for w in P['windows']:
     x, y = X(w['c'][0]), Y(w['c'][1])
     if any(abs(x - q[0]) < .1 and abs(y - q[1]) < .1 for q in DROP): continue
@@ -52,6 +52,7 @@ for w in P['windows']:
     elif y < -2 and w['o'] == 'h':      # bedroom windows on the view side: wide and low
         rm = next(q for q in rooms if q['kind'] == 'bed' and q['m'][0] <= x <= q['m'][1] and q['m'][2] - .2 < y); q = rm['m']
         k.update(w=min(2.5, q[1] - q[0] - .8), c=((q[0] + q[1]) / 2 + (0 if T != 'B' or rm['id'] != 'bed1' else -.1), y), sill=.35, head=2.45)
+    if T == 'C' and x > 4.5 and y > 2: k.update(sill=1.28, head=2.4, w=1.7, c=(x, 2.25))      # over the bed head
     wins.append(k)
 low = next(w for w in wins if w['kind'] == 'slide')
 WY = low['c'][1]
@@ -677,18 +678,18 @@ if T == 'A':
     q = R['atoilet']; wc(q[0] + .42, q[2], 0); vanity(q[0], q[3] - .42, 90, .6); shower(0, 0, 0, 0, q[1] - .1, q[2] + .5)
     q = R['wash']; washer(q[1] - .34, q[2] + .33, 0); q = R['balcony']; balcony_set((q[0] + q[1]) / 2 + .3, q[2] + .45, 0, 1); plant(q[0] + .25, q[2] + .25, .8, col=False)
     q = R['pass']; art(q[0] + .55, q[3], 1.6, 180, .6, .8, 2) if False else None
-    art(L[0], L[2] + 2.05 if False else -.62, 1.62, 90, .72, 1.0, 1)
+    art(L[0], -.62, 1.62, 90, .72, 1.0, 1); art(L[1], ly0 + 2.36, 1.66, 270, .72, 1.0, 0); art(L[1], ly0 + 3.22, 1.66, 270, .72, 1.0, 2)
 if T == 'C':
     kitchen(K[0] + .30, K[2] + 1.02, 90, 1.98, sink=True); kitchen(K[1] - .30, K[2] + 1.02, 270, 1.98, hob=True); fridge(K[1] - .34, K[3] - .42, 270); pantry(K[0] + .95, K[3] - .18, 180, 1.7); dining(K[0] + 1.12, K[2] + 2.92, 0); pendant(K[0] + .82, K[2] + 2.92, 1.75, .15); pendant(K[0] + 1.42, K[2] + 2.92, 1.75, .15)
     panelwall(B2[0], B2[3] - .75, B2[0], B2[2]); bed(B2[0] + 1.17, -1.62, 90, 1.75, 'boucle', 'sage'); nightstand(B2[0] + .23, B2[2] + .26, 90); nightstand(B2[0] + .23, -.46, 90); wardrobe(2.30, B2[3] - .29, 180, 1.95); rug(1.75, -1.62, 2.3, 2.3)
-    panelwall(B1[1], B1[2], B1[1], B1[3]); bed(B1[1] - 1.17, 2.25, 270, 1.55, 'taupe', 'clay'); nightstand(B1[1] - .23, 1.18, 270); nightstand(B1[1] - .23, 3.33, 270, False); wardrobe(B1[0] + .29, 2.72, 90, 1.55, alt=True); rug(3.6, 2.25, 2.0, 2.0)
+    bed(B1[1] - 1.17, 2.25, 270, 1.55, 'taupe', 'clay'); nightstand(B1[1] - .23, 1.18, 270); nightstand(B1[1] - .23, 3.33, 270, False); wardrobe(B1[0] + .29, 2.72, 90, 1.55, alt=True); rug(3.6, 2.25, 2.0, 2.0)
     q = R['ctoilet']; wc((q[0] + q[1]) / 2 + .1, q[3], 180); vanity(q[0], q[2] + .42, 90, .56); shower(0, 0, 0, 0, q[1] - .1, q[3] - .2)
     q = R['atoilet']; wc(q[1] - .42, q[2], 0); vanity(q[1], q[3] - .42, 270, .6); shower(0, 0, 0, 0, q[0] + .1, q[2] + .5)
     q = R['wash']; washer(q[0] + .34, q[2] + .33, 0); q = R['balcony']; balcony_set((q[0] + q[1]) / 2 + .2, q[2] + .45, 0, 1); plant(q[1] - .25, q[2] + .25, .8, col=False)
-    art(L[1], -.95 + .35, 1.62, 270, .6, .9, 1)
+    art(L[1], -.60, 1.62, 270, .6, .9, 1); art(L[0], ly0 + 2.36, 1.66, 90, .72, 1.0, 0); art(L[0], ly0 + 3.22, 1.66, 90, .72, 1.0, 2)
 if T == 'B':
     tvwall(lx1, ly0 + 1.55, 270, 2.6); rug(lx0 + 1.45, ly0 + 1.95, 2.1, 2.8); sofa(lx0 + .52, ly0 + 1.95, 90, 2.45, .98, 'terra'); coffee(lx0 + 1.62, ly0 + 1.85, 90, .8); lounge(lx0 + 1.58, ly0 + 3.42, 205); floor_lamp(lx0 + .28, ly0 + 3.46, .22, -.15); plant(lx0 + .4, ly0 + .42, 1.2); mandir(lx1 - .72 - .0, ly1, 180, .95)
-    balcony_set((lx0 + lx1) / 2 + .4, SIT[2] + .52, 0, 2); plant(SIT[0] + .35, SIT[2] + .4, 1.0); plant(SIT[1] - .35, SIT[2] + .4, 1.1)
+    balcony_set((lx0 + lx1) / 2 + .4, SIT[2] + .52, 0, 2); plant(SIT[0] + .35, SIT[2] + .4, 1.0); plant(SIT[1] - .35, SIT[2] + .4, 1.1); art(lx0, ly0 + 1.48, 1.68, 90, .78, 1.05, 0); art(lx0, ly0 + 2.42, 1.68, 90, .78, 1.05, 2)
     kitchen(K[0] + 1.67, K[3] - .30, 180, 3.3, hob=True, sink=True, upper=False); fridge(K[0] + .36, K[3] - 1.0, 90); pantry(K[0] + 1.2, K[2] + .18, 0, 2.2); dining(K[0] + 1.75, K[2] + 1.72, 0); pendant(K[0] + 1.45, K[2] + 1.72, 1.75, .15); pendant(K[0] + 2.05, K[2] + 1.72, 1.75, .15)
     panelwall(B1[0], B1[3], B1[0], B1[2]); bed(B1[0] + 1.17, -1.75, 90, 1.6, 'taupe', 'clay'); nightstand(B1[0] + .23, B1[2] + .24, 90, False); nightstand(B1[0] + .23, -.62, 90); wardrobe(B1[1] - .29, B1[2] + 1.15, 270, 2.0, alt=True); rug(-.65, -1.7, 2.1, 2.1)
     panelwall(B2[1], B2[2], B2[1], B2[3] - .0); bed(B2[1] - 1.17, -1.25, 270, 1.8, 'boucle', 'sage'); nightstand(B2[1] - .23, -2.45, 270); nightstand(B2[1] - .23, -.05, 270); wardrobe(B2[0] + .29, B2[2] + 1.05, 90, 1.95); rug(3.45, -1.25, 2.3, 2.4); lounge(B2[0] + .75, .05, 130, 'cognac', 'linen') if False else None

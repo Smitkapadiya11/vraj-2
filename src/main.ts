@@ -600,7 +600,7 @@ function selectUnit(id: string) {
   }
   const [x0, x1, y0, y1] = u.flat.rect, d = ({ N: [0, 1], S: [0, -1], E: [1, 0], W: [-1, 0] } as const)[u.facing], sd = u.flat.views[1] ? ({ N: [0, 1], S: [0, -1], E: [1, 0], W: [-1, 0] } as const)[u.flat.views[1].dir] : [d[1] * 0.4, -d[0] * 0.4];
   // look down into the open home from its balcony side, a little from the corner
-  const c = toV((x0 + x1) / 2, (y0 + y1) / 2, GH + (u.floor - 1) * FH + 1), R = narrow() ? 25 : 19.5;
+  const c = toV((x0 + x1) / 2, (y0 + y1) / 2, GH + (u.floor - 1) * FH + 1), R = narrow() ? 27 : 23.5;
   const p = c.clone().add(new THREE.Vector3(d[0] * 0.72 + sd[0] * 0.42, 1.02, -(d[1] * 0.72 + sd[1] * 0.42)).normalize().multiplyScalar(R));
   world.flyTo(p, c, 2.2);
   renderCtx(); renderCard(); rebuildUnitLabels(); syncHash();
